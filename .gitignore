@@ -1,0 +1,11 @@
+# Generated build output at any depth
+build/
+dist/
+target/
+*.class
+
+# Local environment configuration
+.env
+.env.*
+!.env.example
+!.env.sample
