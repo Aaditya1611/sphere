@@ -19,7 +19,7 @@ import {
 const EmojiPicker = lazy(() => import("emoji-picker-react"));
 import { sendPrivateMessage, sendReadReciepts } from "../modules/webSocketService";
 import { blockUsers, deleteUserChats, uploadMedia } from "../modules/userService";
-import { API_URL } from "../api/API_URL";
+import  { API_URL } from "../modules/API_URL";
 import { encryptMessage } from "../modules/cryptoUtils";
 import { Avatar, IconButton, Modal } from "./ui";
 

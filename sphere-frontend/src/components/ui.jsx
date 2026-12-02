@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { Globe2, MessageCircle, X, LockKeyhole, Sparkles } from "lucide-react";
-import { API_URL } from "../api/API_URL";
+import  { API_URL } from "../modules/API_URL";
+import { UserContext } from "../context/userContext";
 
 export function Brand({ compact = false }) {
+    const { userData } = useContext(UserContext);
     return (
         <Link
-            to="/"
+            to={userData ? "/homepage" : "/"}
             className="brand"
             aria-label="Sphere home"
         >

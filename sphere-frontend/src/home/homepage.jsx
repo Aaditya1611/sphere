@@ -5,15 +5,16 @@ import {
     UserPlus,
     MessageCircle,
     Users,
-    Settings2,
     LogOut,
     CircleHelp,
     Plus,
     LockKeyhole,
     Sparkles,
     RefreshCw,
+    Bot,
 } from "lucide-react";
 import Chatbox from "../components/chatbox";
+import Chatbot from "../components/chatbot";
 import UserProfile from "../components/userprofile";
 import AddFriend from "../components/addfriend";
 import { Brand, Avatar, IconButton, Modal } from "../components/ui";
@@ -28,6 +29,8 @@ export default function HomePage() {
     const userId = Number(userData?.id);
     const [friends, setFriends] = useState([]);
     const [selected, setSelected] = useState(null);
+    const [botMessages, setBotMessages] = useState([]);
+    const botSelected = selected === "chatbot";
     const [messages, setMessages] = useState([]);
     const [unread, setUnread] = useState({});
     const [query, setQuery] = useState("");
@@ -138,7 +141,7 @@ export default function HomePage() {
         );
     }, [userId, decode, preview]);
     useEffect(() => {
-        if (selected === null) return;
+        if (selected === null || selected === "chatbot") return;
         let cancelled = false;
         setChatError("");
         if (cache.current[selected]) {
@@ -151,7 +154,8 @@ export default function HomePage() {
         getUserChats(userId, selected, 0)
             .then((data) => {
                 if (cancelled) return;
-                const list = (Array.isArray(data) ? data : []).map((m) => ({
+                // History pages arrive newest-first; display and cache oldest-first.
+                const list = (Array.isArray(data) ? [...data].reverse() : []).map((m) => ({
                     ...m,
                     content: decode(m.content, m.senderId, m.type),
                 }));
@@ -196,7 +200,7 @@ export default function HomePage() {
         navigate("/");
     };
     return (
-        <div className={`workspace ${activeFriend ? "has-active-chat" : ""}`}>
+        <div className={`workspace ${activeFriend || botSelected ? "has-active-chat" : ""}`}>
             <nav
                 className="nav-rail"
                 aria-label="Main navigation"
@@ -230,12 +234,6 @@ export default function HomePage() {
                         <CircleHelp size={21} />
                     </Link>
                     <IconButton
-                        label="Profile settings"
-                        onClick={() => setModal("profile")}
-                    >
-                        <Settings2 size={21} />
-                    </IconButton>
-                    <IconButton
                         label="Sign out"
                         onClick={logout}
                     >
@@ -253,10 +251,9 @@ export default function HomePage() {
             <aside className="conversation-panel">
                 <header className="conversation-heading">
                     <div>
-                        <span className="eyebrow">YOUR DAILY DOSE OF CONNECTION</span>
                         <div className="heading-line">
                             <h1>Messages</h1>
-                            <span className="count-badge">{friends.length}</span>
+                            <span className="count-badge">{friends.length + 1}</span>
                         </div>
                     </div>
                     <IconButton
@@ -293,6 +290,21 @@ export default function HomePage() {
                     </div>
                 </div>
                 <div className="conversation-list">
+                    {filter === "all" && "sphere chatbot".includes(query.trim().toLowerCase()) && (
+                        <button
+                            className={`conversation-item ${botSelected ? "active" : ""}`}
+                            onClick={() => {
+                                selectedRef.current = null;
+                                setSelected("chatbot");
+                            }}
+                        >
+                            <span className="avatar avatar-0"><Bot size={24} /></span>
+                            <div className="conversation-copy">
+                                <div><strong>Sphere Chatbot</strong></div>
+                                <div><p>{botMessages.at(-1)?.content || "Your chatbot · Replies coming soon"}</p></div>
+                            </div>
+                        </button>
+                    )}
                     {busy ? (
                         <div
                             className="skeleton-list"
@@ -382,7 +394,13 @@ export default function HomePage() {
                 </footer>
             </aside>
             <main className="chat-stage">
-                {activeFriend ? (
+                {botSelected ? (
+                    <Chatbot
+                        messages={botMessages}
+                        setMessages={setBotMessages}
+                        onBack={closeChat}
+                    />
+                ) : activeFriend ? (
                     <Chatbox
                         key={activeFriend.id}
                         currentFriendIndex={friends.indexOf(activeFriend)}
@@ -447,10 +465,6 @@ export default function HomePage() {
                                 your friends
                             </div>
                         </div>
-                        <footer className="stage-footer">
-                            <span>YOUR WORLD, A LITTLE CLOSER.</span>
-                            <span>sphere.</span>
-                        </footer>
                     </>
                 )}
             </main>
