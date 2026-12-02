@@ -1,251 +1,200 @@
-import { useState, useEffect, useContext } from "react";
+import { useState, useContext } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import { Mail, Check, LoaderCircle, Sparkles } from "lucide-react";
 import { sendOtp, signup, verifyOtp } from "../modules/authService";
 import { UserContext } from "../context/userContext";
 import { generateKeyPair, encryptPrivateKey } from "../modules/cryptoUtils";
+import { AuthLayout } from "../components/ui";
 
-const Signup = () => {
-
-    const [formData, setFormData] = useState({
-        email: '',
-        username: '',
-        password: '',
-        otp: '',
-    });
-    const [onSendOtp, setSendOtp] = useState(false);
-    const [verifyEmail, setVerifyEmail] = useState(false);
-    const [signupSuccess, setSignupSuccess] = useState(false);
-    const [errorMsg, setErrorMsg] = useState(false);
-    const [isLoading, setIsLoading] = useState(false);
-    const [promptMsg, setPromptMsg] = useState("");
-    const [loading, setLoading] = useState(false);
+export default function Signup() {
+    const [form, setForm] = useState({ email: "", username: "", password: "", otp: "" });
+    const [step, setStep] = useState(0);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
     const { setUserData } = useContext(UserContext);
-
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-    const handleChange = (e) => {
-        const { name, value } = e.target;
-        setFormData((prevData) => ({
-            ...prevData,
-            [name]: value,
-        }))
-    };
-
-    useEffect(() => {
-        if (promptMsg) {
-            const timer = setTimeout(() => {
-                setPromptMsg("");
-            }, 5000);
-            return () => clearTimeout(timer)
-        }
-    }, [promptMsg])
-
-    useEffect(() => {
-        if (errorMsg) {
-            const timer = setTimeout(() => {
-                setErrorMsg(false);
-            }, 5000);
-            return () => clearTimeout(timer)
-        }
-    }, [errorMsg])
-
-    const handleSubmit = async () => {
-
-        if (!emailRegex.test(formData.email)) {
-            setPromptMsg("The email is not valid")
-            return;
-        };
-        setLoading(true);
-
-        const {publicKey, privateKey} = await generateKeyPair();
-        
-        sessionStorage.setItem("sess_pass", formData.password);
-        const encryptedPrivateKey = encryptPrivateKey(privateKey, formData.password);
-
-        const payload = {
-            email: formData.email,
-            username: formData.username,
-            password: formData.password,
-            publicKey: publicKey,
-            privateKey: encryptedPrivateKey
-        }
-
-        const response = await signup(payload)
-        if (response.success === true) {
-            setSignupSuccess(true)
-            const data = response.data
-            setUserData(data);
-        } else {
-            setErrorMsg(true)
-            console.log(response.status)
-        }
-        setFormData({
-            email: '',
-            username: '',
-            password: '',
-            otp: '',
-        })
-    };
-
-    const handleSendOtp = async () => {
-
-        setIsLoading(true);
-
-        if (!emailRegex.test(formData.email)) {
-            setPromptMsg("The email is not valid")
-            return;
-        };
-        const isSuccess = await sendOtp(formData.email)
-        if (isSuccess) {
-            setSendOtp(true);
-        } else {
-            setPromptMsg("Sending OTP failed, please try again later");
-            setIsLoading(false)
+    const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
+    const submit = async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+            if (step === 0) {
+                if (await sendOtp(form.email)) setStep(1);
+                else setError("Could not send a code. Please try again.");
+            } else if (step === 1) {
+                if (await verifyOtp(form.email, form.otp)) setStep(2);
+                else setError("That code didn’t work. Please check it and try again.");
+            } else {
+                const { publicKey, privateKey } = await generateKeyPair();
+                const response = await signup({
+                    email: form.email,
+                    username: form.username,
+                    password: form.password,
+                    publicKey,
+                    privateKey: encryptPrivateKey(privateKey, form.password),
+                });
+                if (response.success) {
+                    sessionStorage.setItem("sess_pass", form.password);
+                    if (response.data.token) localStorage.setItem("token", response.data.token);
+                    setUserData(response.data);
+                    setStep(3);
+                } else
+                    setError(
+                        "Could not create your account. The username or email may already be registered."
+                    );
+            }
+        } catch {
+            setError("Something went wrong. Please try again.");
+        } finally {
+            setBusy(false);
         }
     };
-
-    const handleVerifyOtp = async () => {
-
-        if (formData.otp.length !== 6) {
-            return;
-        };
-        const isSuccess = await verifyOtp(formData.email, formData.otp)
-        if (isSuccess) {
-            setVerifyEmail(true)
-        } else {
-            setPromptMsg("Verifying the OTP failed, please try again later")
-        }
-    }
-
     return (
-        <div className="h-screen relative lg:overflow-hidden">
-            <div className="py-4 lg:pl-20 pl-5 flex flex-row items-center">
-                <img src="../../app_logo1.png" alt="logo" className="h-15 w-15" />
-                <Link to={"/"} className="text-4xl text-cyan-500 font-light italic">Sphere</Link>
-            </div>
-            <div className="h-full flex flex-col items-center pt-40">
-                <h1 className="text-5xl font-semibold text-textcolor">Sign Up</h1>
-                <p className="text-md mt-3 text-primary">Enter your details to begin</p>
-                <form className="flex flex-col">
-                    {!verifyEmail && (
-
-                        <div>
-                            <div className="mt-5 flex flex-row items-center gap-4">
-                                <input className="bg-secondary text-textcolor w-[25rem] h-[3rem] rounded-full p-5 border-none focus:outline-none"
-                                    required
-                                    type="text"
-                                    id="email"
-                                    name="email"
-                                    placeholder="Enter your Email id"
-                                    value={formData.email}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                            <div className="mt-3">
-                                <input className="bg-secondary text-textcolor w-[25rem] h-[3rem] rounded-full p-5 border-none focus:outline-none"
-                                    required
-                                    type="text"
-                                    name="otp"
-                                    inputMode="numeric"
-                                    maxLength={6}
-                                    placeholder="Enter your OTP"
-                                    value={formData.otp}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                        </div>
-                    )}
-                    {verifyEmail && (
-
-                        <div>
-                            <div className="mt-3">
-                                <input className="bg-secondary text-textcolor w-[25rem] h-[3rem] rounded-full p-5 border-none focus:outline-none"
-                                    required
-                                    type="text"
-                                    id="username"
-                                    name="username"
-                                    placeholder="Create your username"
-                                    value={formData.username}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                            <div className="mt-3">
-                                <input 
-                                    className="bg-secondary text-textcolor w-[25rem] h-[3rem] rounded-full p-5 border-none focus:outline-none"
-                                    required
-                                    type="password"
-                                    id="password"
-                                    name="password"
-                                    placeholder="Create a password"
-                                    value={formData.password}
-                                    onChange={handleChange}
-                                />
-                            </div>
-                        </div>
-                    )}
-                </form>
-                {onSendOtp && (
-                    <div>
-                        <p className="text-blue-500 relative mt-4">{verifyEmail ? "Email verified successfully" : "OTP sent"}</p>
-                    </div>
-                )}
-                {errorMsg && (
-                    <h1 className="text-md text-red-600 mt-3">This username or email is already registered</h1>
-                )}
-
-                <div>
-                    <h1 className="text-red-300">{promptMsg}</h1>
+        <AuthLayout signup>
+            <div className="auth-card">
+                <span className="section-icon">{step === 3 ? <Check /> : <Sparkles />}</span>
+                <span className="eyebrow">FIND YOUR CIRCLE</span>
+                <h2>
+                    {step === 3
+                        ? "You’re in."
+                        : step === 1
+                          ? "Check your inbox."
+                          : step === 2
+                            ? "Make it yours."
+                            : "Good things start here."}
+                </h2>
+                <p className="muted">
+                    {step === 1
+                        ? `We sent a 6-digit code to ${form.email}.`
+                        : step === 2
+                          ? "Choose the details for your new Sphere account."
+                          : step === 3
+                            ? "A few finishing touches, then you’re ready to connect."
+                            : "A space for you and the people who matter."}
+                </p>
+                <div className="step-track">
+                    {[0, 1, 2].map((i) => (
+                        <span
+                            key={i}
+                            className={step >= i ? "complete" : ""}
+                        />
+                    ))}
                 </div>
-
-                {!onSendOtp && (
-                    <button
-                        disabled={isLoading}
-                        className={`flex flex-row gap-x-2 items-center justify-center mt-5 px-5 py-3 duration-300 rounded-full text-textcolor bg-accent
-                            ${isLoading ? "cursor-not-allowed opacity-70" : "hover:text-black hover:bg-neutral-200 cursor-pointer"}
-                            `}
-                        onClick={() => { handleSendOtp() }}
+                {step < 3 ? (
+                    <form
+                        className="form-stack"
+                        onSubmit={submit}
                     >
-                        {isLoading ? (
-                            <div className="w-5 h-5 border-3 border-neutral-white border-t-neutral-900 rounded-full animate-spin"></div>
-                        ) : (
+                        {step === 0 && (
                             <>
-                                Send OTP
-                                <ArrowRight className="" size={20} />
+                                <label htmlFor="email">Email address</label>
+                                <div className="input-wrap">
+                                    <Mail size={18} />
+                                    <input
+                                        id="email"
+                                        name="email"
+                                        type="email"
+                                        autoComplete="email"
+                                        required
+                                        placeholder="you@example.com"
+                                        value={form.email}
+                                        onChange={change}
+                                    />
+                                </div>
                             </>
                         )}
-                    </button>
-                )}
-                {onSendOtp && !verifyEmail && (
-                    <button
-                        className="flex flex-row gap-x-2 items-center justify-center px-5 py-3 text-textcolor bg-accent hover:bg-neutral-200 hover:text-black duration-300 rounded-full mt-5 cursor-pointer"
-                        onClick={() => { handleVerifyOtp() }}
+                        {step === 1 && (
+                            <>
+                                <label htmlFor="otp">Verification code</label>
+                                <input
+                                    className="field otp-field"
+                                    id="otp"
+                                    name="otp"
+                                    autoComplete="one-time-code"
+                                    inputMode="numeric"
+                                    pattern="[0-9]{6}"
+                                    maxLength={6}
+                                    required
+                                    placeholder="000000"
+                                    value={form.otp}
+                                    onChange={change}
+                                />
+                                <button
+                                    type="button"
+                                    className="text-button"
+                                    onClick={() => {
+                                        setStep(0);
+                                        setError("");
+                                    }}
+                                >
+                                    Change email or resend code
+                                </button>
+                            </>
+                        )}
+                        {step === 2 && (
+                            <>
+                                <label htmlFor="username">Username</label>
+                                <input
+                                    className="field"
+                                    id="username"
+                                    name="username"
+                                    autoComplete="username"
+                                    required
+                                    value={form.username}
+                                    onChange={change}
+                                    placeholder="Choose your username"
+                                />
+                                <label htmlFor="password">Password</label>
+                                <input
+                                    className="field"
+                                    id="password"
+                                    name="password"
+                                    autoComplete="new-password"
+                                    type="password"
+                                    required
+                                    value={form.password}
+                                    onChange={change}
+                                    placeholder="Create a password"
+                                />
+                            </>
+                        )}
+                        {error && (
+                            <p
+                                role="alert"
+                                className="notice notice-error"
+                            >
+                                {error}
+                            </p>
+                        )}
+                        <button
+                            className="button button-primary full-width"
+                            disabled={busy}
+                        >
+                            {busy && (
+                                <LoaderCircle
+                                    size={18}
+                                    className="spin"
+                                />
+                            )}
+                            {busy
+                                ? "Just a moment…"
+                                : ["Send verification code", "Verify email", "Create account"][
+                                      step
+                                  ]}
+                        </button>
+                    </form>
+                ) : (
+                    <Link
+                        className="button button-primary full-width"
+                        to="/onboarding"
                     >
-                        Verify OTP
-                        <ArrowRight className="" size={20} />
-                    </button>
+                        Set up your profile
+                    </Link>
                 )}
-                {verifyEmail && (
-                    <button
-                        className="flex flex-row gap-x-2 items-center justify-center px-5 py-3 text-textcolor bg-accent hover:bg-neutral-200 hover:text-black duration-300 rounded-full mt-5 cursor-pointer"
-                        onClick={() => { handleSubmit() }}
-                    >
-                        Create Account
-                        <ArrowRight className="" size={20} />
-                    </button>
-                )}
-                {signupSuccess && (
-                    <div className="flex flex-col items-center justify-center">
-                        <div className="py-5 flex flex-row gap-5 items-center">
-                        <p className="text-md text-primary">Account created Successfully</p>
-                        <Link to="/onboarding" className="text-md text-textcolor underline">Setup your account.</Link>
-                    </div>
-                        <Link to="/" className="text-md text-textcolor underline">Go back to login page.</Link>
-                    </div>
-                )}
+                <p className="auth-switch">
+                    Already have an account? <Link to="/">Sign in</Link>
+                </p>
             </div>
-        </div>
+        </AuthLayout>
     );
-};
-
-export default Signup;
+}

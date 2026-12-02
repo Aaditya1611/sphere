@@ -1,16 +1,28 @@
 package com.chatapp.web.message;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
-
-@Getter
-@Setter
-@AllArgsConstructor
-@NoArgsConstructor
 public class ReadReceiptRequestDTO {
 
     private Long senderId;
     private Long recipientId;
+
+    public ReadReceiptRequestDTO(Long recipientId, Long senderId) {
+        this.recipientId = recipientId;
+        this.senderId = senderId;
+    }
+
+    public Long getSenderId() {
+        return senderId;
+    }
+
+    public void setSenderId(Long senderId) {
+        this.senderId = senderId;
+    }
+
+    public Long getRecipientId() {
+        return recipientId;
+    }
+
+    public void setRecipientId(Long recipientId) {
+        this.recipientId = recipientId;
+    }
 }

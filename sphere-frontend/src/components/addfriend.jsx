@@ -1,111 +1,121 @@
-import { X } from "lucide-react"
 import { useState } from "react";
-import { UserPlus } from "lucide-react";
+import { Search, UserPlus, Check, LoaderCircle } from "lucide-react";
 import { addNewFriend, searchFriend } from "../modules/userService";
-
-const AddFriend = ({ setAddFriendOpen, onFriendAdded, userData }) => {
-
-    const [searchEmail, setSearchEmail] = useState("");
-    const [searchFriendResult, setSearchFriendResult] = useState(null);
-    const [Message, setMessage] = useState("");
-
-    const handleSearchFriend = async (e) => {
+import { Avatar } from "./ui";
+export default function AddFriend({ onFriendAdded, userData }) {
+    const [email, setEmail] = useState("");
+    const [result, setResult] = useState(null);
+    const [message, setMessage] = useState("");
+    const [busy, setBusy] = useState(false);
+    const [added, setAdded] = useState(false);
+    const search = async (e) => {
         e.preventDefault();
-
-        const response = await searchFriend(searchEmail);
-        if (response.success) {
-            setSearchFriendResult(response.data)
-            //console.log("this is the result of search friend function: ", searchFriendResult)
-        } else {
-            console.error("User not found", response.status)
-            setSearchFriendResult(null);
-
-            if (response.status === 404) {
-                setMessage("No user found with this email");
-            } else {
-                setMessage("Something went wrong, try again later");
-            }
+        setBusy(true);
+        setMessage("");
+        setResult(null);
+        setAdded(false);
+        try {
+            const response = await searchFriend(email.trim());
+            if (response.success) setResult(response.data);
+            else
+                setMessage(
+                    response.status === 404
+                        ? "No one found with that email. Double-check and try again."
+                        : "Search is unavailable. Please try again."
+                );
+        } finally {
+            setBusy(false);
         }
-        setSearchEmail("");
-    }
-
-    const handleAddFriend = async (e) => {
-        e.preventDefault();
-        // Check if user is trying to add themselves
-        if (parseInt(searchFriendResult.id) === parseInt(userData?.id)) {
-            setMessage("You can't add yourself as a friend");
+    };
+    const add = async () => {
+        if (Number(result.id) === Number(userData.id)) {
+            setMessage("That’s you! Try a friend’s email address.");
             return;
         }
-        const addfriend = {
-            friend: parseInt(searchFriendResult.id),
-            userId: parseInt(userData?.id)
+        setBusy(true);
+        setMessage("");
+        try {
+            const response = await addNewFriend({
+                friend: Number(result.id),
+                userId: Number(userData.id),
+            });
+            if (response.success) {
+                setAdded(true);
+                onFriendAdded?.();
+            } else
+                setMessage(
+                    response.status === 409
+                        ? "This person is already added or blocked."
+                        : "Couldn’t add this person. Please try again."
+                );
+        } finally {
+            setBusy(false);
         }
-        const response = await addNewFriend(addfriend);
-        if (response.success) {
-            // Call the callback to refresh user data
-            if (onFriendAdded) onFriendAdded();
-            setSearchFriendResult(null);
-            setMessage("")
-        } else {
-            if (response.status === 409) {
-                setMessage("Friend already added or blocked");
-            } else {
-                setMessage("Something went wrong, try again later");
-            }
-        }
-    }
-
+    };
     return (
-        <div className="flex flex-col px-8 gap-y-8 py-4">
-            <div className="flex justify-between items-center">
-                <h1 className="text-primary font-semibold">Add a friend</h1>
-                <X className="text-textcolor cursor-pointer hover:bg-red-500" size={20} onClick={() => setAddFriendOpen(false)} />
-            </div>
-            <div className="flex flex-col gap-y-2">
-                <span className="text-textcolor text-sm">Search with a email id</span>
-                <form
-                    onSubmit={(e) => e.preventDefault()}
-                    className="flex flex-col items-center gap-y-6">
+        <div className="modal-body">
+            <span className="section-icon">
+                <UserPlus />
+            </span>
+            <h3>Good company is one hello away.</h3>
+            <p className="muted">Find someone on Sphere using their email address.</p>
+            <form
+                onSubmit={search}
+                className="form-stack"
+            >
+                <label htmlFor="friend-email">Their email address</label>
+                <div className="input-wrap">
+                    <Search size={18} />
                     <input
-                        type="text"
-                        placeholder="Search for a Friend..."
-                        value={searchEmail}
-                        onChange={
-                            (e) => { setSearchEmail(e.target.value) }
-                        }
-                        className="w-full p-4 bg-secondary rounded-lg text-textcolor border-none focus:outline-none"
+                        autoComplete="off"
+                        id="friend-email"
+                        type="email"
+                        required
+                        placeholder="friend@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
                     />
+                </div>
+                <button
+                    className="button button-primary"
+                    disabled={busy}
+                >
+                    {busy ? (
+                        <LoaderCircle
+                            size={18}
+                            className="spin"
+                        />
+                    ) : (
+                        <Search size={18} />
+                    )}
+                    Find a friend
+                </button>
+            </form>
+            {result && (
+                <div className="friend-result">
+                    <Avatar user={result} />
+                    <div>
+                        <strong>{result.username || result.firstname || result.email}</strong>
+                        <p className="muted">{added ? "Welcome to your circle." : result.email}</p>
+                    </div>
                     <button
-                        onClick={handleSearchFriend}
-                        className="bg-accent p-2 text-textcolor rounded-lg cursor-pointer hover:bg-neutral-800 duration-300">
-                        Search
+                        className="button button-secondary button-small"
+                        disabled={busy || added}
+                        onClick={add}
+                    >
+                        {added ? <Check size={17} /> : <UserPlus size={17} />}
+                        {added ? "Added" : "Add"}
                     </button>
-                </form>
-            </div>
-
-            {searchFriendResult && (
-                <div className="w-full py-4 px-4 bg-neutral-500 rounded-xl flex items-center justify-between hover:bg-neutral-700 duration-300">
-                    <div className="flex flex-row items-center gap-2">
-                        <div className="w-12 h-12 rounded-full bg-neutral-700"></div>
-                        <h1 className="text-textcolor text-lg ">{searchFriendResult?.username}</h1>
-                    </div>
-                    <div
-                        onClick={handleAddFriend}
-                        className="flex flex-row gap-2 p-2 bg-white rounded-lg text-sm cursor-pointer hover:bg-neutral-800 duration-300 text-black hover:text-textcolor">
-                        Add Friend
-                        <UserPlus size={20} />
-                    </div>
                 </div>
             )}
-
-            {Message && (
-                <div className="w-full text-center">
-                    <p className="text-red-400 text-lg">{Message}</p>
-                </div>
-
+            {message && (
+                <p
+                    className="notice"
+                    role="status"
+                >
+                    {message}
+                </p>
             )}
         </div>
-    )
+    );
 }
-
-export default AddFriend;

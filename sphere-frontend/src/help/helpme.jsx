@@ -1,70 +1,113 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search } from "lucide-react";
-
-const HelpMe = () => {
-
-
+import { Search, MessageCircle, Users, ShieldCheck, ChevronDown } from "lucide-react";
+import { Brand } from "../components/ui";
+const questions = [
+    [
+        "What is Sphere?",
+        "Sphere is a place for real-time conversations with friends, right in your browser. Add your people, send a message, and share the moments that matter.",
+    ],
+    [
+        "How do I find a friend?",
+        "Open Messages and select the plus button. Enter the email address your friend used to join Sphere, search, then select Add. Your new conversation will appear in the list.",
+    ],
+    [
+        "How do I send photos or videos?",
+        "Open a conversation and select the paperclip beside the message field. Choose a photo or video from your device. Keep the conversation open while the upload finishes.",
+    ],
+    [
+        "Are my messages encrypted?",
+        "Sphere encrypts text messages using your and your friend’s public keys. Your password unlocks your private key when you sign in. Uploaded photos and videos do not use the same text-message encryption.",
+    ],
+    [
+        "Can I use Sphere on my phone?",
+        "Yes. Open Sphere in your mobile browser. Tap a conversation to open it and use the back button in the chat header to return to your messages.",
+    ],
+    [
+        "How do I edit my profile?",
+        "Select your avatar or the settings icon in the navigation bar. You can change your photo, name, and bio, or manage blocked people.",
+    ],
+    [
+        "How do I block or unblock someone?",
+        "Open conversation details using the info icon, select Block this person, and confirm. To unblock them, open your profile and choose Blocked people. Add them as a friend again to resume chatting.",
+    ],
+    [
+        "I forgot my password. What can I do?",
+        "Automated password recovery is not available yet. Your password also unlocks your encrypted messages, so keep it safe.",
+    ],
+];
+export default function HelpMe() {
+    const [query, setQuery] = useState("");
+    const visible = questions.filter((q) =>
+        q.join(" ").toLowerCase().includes(query.toLowerCase())
+    );
     return (
-        <div className="h-screen relative lg:overflow-hidden">
-            <div className="flex flex-row justify-between py-6 max-w-full mx-auto lg:px-20 px-5 items-center">
-
-                <Link to={"/"} className="text-4xl font-semibold text-white">Sphere</Link>
-                <Link to={"/signup"} className="underline text-md text-white">Go to signup page</Link>
-            </div>
-            <h1 className="text-center text-2xl my-10 text-primary">
-                Advise and answers from the Sphere team
-            </h1>
-            <div className="my-10 flex justify-center">
-                <form className="flex flex-row items-center">
-                    <label htmlFor="helpbox"></label>
-                    <input className="bg-secondary w-[55rem] h-[4rem] p-5 rounded-l-xl outline-none"
-                        type="text"
-                        id="searchbox"
-                        placeholder="Search your need here"
+        <div className="help-page">
+            <header className="auth-nav">
+                <Brand />
+                <Link
+                    className="button button-secondary button-small"
+                    to="/homepage"
+                >
+                    Back to Sphere
+                </Link>
+            </header>
+            <main className="help-main">
+                <span className="section-icon">
+                    <MessageCircle />
+                </span>
+                <span className="eyebrow">A LITTLE GUIDANCE GOES A LONG WAY</span>
+                <h1>Hey, how can we help?</h1>
+                <p className="muted">Find your feet. Find your people. We’ll help with the rest.</p>
+                <div className="input-wrap help-search">
+                    <Search size={20} />
+                    <input
+                        aria-label="Search help articles"
+                        placeholder="Search for an answer…"
+                        value={query}
+                        onChange={(e) => setQuery(e.target.value)}
                     />
-                    <div className="bg-secondary h-[4rem] p-5 rounded-r-xl w-[4rem]">
-                        <Search className=" text-gray-800 cursor-pointer" />
-                    </div>
-                </form>
-            </div>
-            <div className="flex flex-row justify-center items-center">
-                <h2 className="text-lg mr-4 underline text-white">Beginner's Guide</h2>
-                <div className="h-[10px] w-[10px] rounded-full bg-primary"></div>
-                <Link className="text-lg ml-4 underline text-white">Contact Us</Link>
-            </div>
-            <div className="mt-10 flex justify-center">
-                <div className="bg-secondary w-[90rem] rounded-xl p-10 overflow-auto">
-                    <ol className="list-decimal space-y-6 pl-5 text-neutral-700">
-                        <li>
-                                <p className="text-left font-semibold text-xl mb-3 ml-2">What is sphere?</p>
-                                <p className="text-lg">Sphre is a chat application,designed for realtime communication between clients</p>
-                        </li>
-                        <hr className="mt-3 border-t border-gray-300"></hr>
-                         <li>
-                                <p className="text-left font-semibold text-xl mb-3 ml-2">How does Sphere ensure real-time communication?</p>
-                                <p className="text-lg">Sphere uses WebSocket technology to maintain a constant connection between the client and server,enabling instant message delivery.</p>
-                        </li>
-                        <hr className="mt-3 border-t border-gray-300"></hr>
-                         <li>
-                                <p className="text-left font-semibold text-xl mb-3 ml-2"> Is Sphere available on mobile devices?</p>
-                                <p className="text-lg">Absolutely. Sphere supports both Android and iOS platforms, providing a seamless mobile experience.</p>
-                        </li>
-                        <hr className="mt-3 border-t border-gray-300"></hr>
-                         <li>
-                                <p className="text-left font-semibold text-xl mb-3 ml-2">Is communication in Sphere encrypted?</p>
-                                <p className="text-lg">Sphere uses end-to-end encryption to protect user conversations and ensure data privacy.</p>
-                        </li>
-                        <hr className="mt-3 border-t border-gray-300"></hr>
-                    </ol>
                 </div>
-            </div>
-            <div className="flex flex-row gap-3 justify-center items-center mt-5">
-                <p className="text-2xl font-semibold text-primary">Sphere</p>
-                <p className="text-2xl text-textcolor">|</p>
-                <p className="text-xl text-neutral-600 text-secondary">Help</p>
-            </div>
+                <div className="help-topics">
+                    <span>
+                        <MessageCircle size={18} />
+                        Conversations
+                    </span>
+                    <span>
+                        <Users size={18} />
+                        Your circle
+                    </span>
+                    <span>
+                        <ShieldCheck size={18} />
+                        Privacy & account
+                    </span>
+                </div>
+                <section
+                    className="faq-list"
+                    aria-label="Frequently asked questions"
+                >
+                    {visible.map(([question, answer]) => (
+                        <details key={question}>
+                            <summary>
+                                {question}
+                                <ChevronDown size={18} />
+                            </summary>
+                            <p>{answer}</p>
+                        </details>
+                    ))}
+                    {!visible.length && (
+                        <div className="list-empty">
+                            <Search />
+                            <h3>No answers found.</h3>
+                            <p>Try searching for friends, photos, or profile.</p>
+                        </div>
+                    )}
+                </section>
+            </main>
+            <footer className="auth-footer">
+                <Brand />
+                <span>A little closer. A lot more connected.</span>
+            </footer>
         </div>
-    )
+    );
 }
-
-export default HelpMe;

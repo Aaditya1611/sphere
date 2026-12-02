@@ -1,6 +1,6 @@
-import { Client } from '@stomp/stompjs';
+import { Client } from "@stomp/stompjs";
 //import SockJS from 'sockjs-client';
-import SockJS from 'sockjs-client/dist/sockjs';
+import SockJS from "sockjs-client/dist/sockjs";
 
 window.global ||= window;
 let stompClient = null;
@@ -8,22 +8,20 @@ let isConnected = false;
 let subscriptions = [];
 
 export const connectWebSocket = (userId, PrivateMsg, onReadReceipt) => {
-
-    const token = localStorage.getItem("token")
+    const token = localStorage.getItem("token");
 
     // 1. Helper function to register all subscriptions
     const registerSubscriptions = () => {
-
         // Clear old subscriptions to avoid duplicates
-        subscriptions.forEach(sub => {
-            if (sub && typeof sub.unsubscribe === 'function') {
+        subscriptions.forEach((sub) => {
+            if (sub && typeof sub.unsubscribe === "function") {
                 sub.unsubscribe();
             }
         });
         subscriptions = [];
 
         // Subscribe to Private Messages
-        const privateSub = stompClient.subscribe('/user/queue/PrivateMessage', (message) => {
+        const privateSub = stompClient.subscribe("/user/queue/PrivateMessage", (message) => {
             const body = JSON.parse(message.body);
             PrivateMsg?.(body);
         });
@@ -31,11 +29,10 @@ export const connectWebSocket = (userId, PrivateMsg, onReadReceipt) => {
 
         // Subscribe to Read Receipts via private queue
         const receiptSub = stompClient.subscribe(`/user/queue/MessageStatus`, (message) => {
-                const body = JSON.parse(message.body);
-                onReadReceipt?.(body);
+            const body = JSON.parse(message.body);
+            onReadReceipt?.(body);
         });
         subscriptions.push(receiptSub);
-
     };
 
     // 2. Websocket is ALREADY connected
@@ -55,30 +52,30 @@ export const connectWebSocket = (userId, PrivateMsg, onReadReceipt) => {
     stompClient = new Client({
         webSocketFactory: () => socket,
         connectHeaders: {
-            userId: String(userId)
-        }
+            userId: String(userId),
+        },
     });
 
     try {
         stompClient.onConnect = () => {
             isConnected = true;
-            console.log('Connected to WebSocket');
+            console.log("Connected to WebSocket");
 
             // Add a small delay to ensure STOMP layer is fully ready
             setTimeout(() => {
-                console.log('⏱️ Delaying 100ms to ensure STOMP is ready...');
+                console.log("⏱️ Delaying 100ms to ensure STOMP is ready...");
                 registerSubscriptions();
             }, 100);
         };
 
         stompClient.onDisconnect = () => {
             isConnected = false;
-            console.log('Disconnected from WebSocket');
+            console.log("Disconnected from WebSocket");
         };
 
         stompClient.onStompError = (frame) => {
             isConnected = false;
-            console.log('STOMP error:', frame);
+            console.log("STOMP error:", frame);
         };
     } catch (error) {
         console.log("Websocket connection failed", error);
@@ -93,19 +90,21 @@ export const sendPrivateMessage = (chatMessage) => {
         if (stompClient && stompClient.connected) {
             stompClient.publish({
                 destination: "/app/PrivateMessage",
-                body: JSON.stringify(chatMessage)
+                body: JSON.stringify(chatMessage),
             });
+            return true;
         }
+        return false;
     } catch (error) {
-        console.log("failed to send message", error)
+        console.log("failed to send message", error);
+        return false;
     }
-}
+};
 
 export const sendReadReciepts = (receipt) => {
-
     if (!stompClient || !stompClient.connected) return;
     stompClient.publish({
         destination: "/app/MessageStatus",
-        body: JSON.stringify(receipt)
+        body: JSON.stringify(receipt),
     });
-}
+};

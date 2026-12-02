@@ -1,7 +1,6 @@
-import forge, { md, mgf } from 'node-forge';
+import forge from "node-forge";
 
 export const generateKeyPair = async () => {
-
     return new Promise((resolve, reject) => {
         forge.pki.rsa.generateKeyPair({ bits: 2048, workers: 2 }, (err, keyPair) => {
             if (err) return reject(err);
@@ -21,7 +20,7 @@ export const encryptPrivateKey = (privateKeyPem, password) => {
 
     const iv = forge.random.getBytesSync(12);
 
-    const cipher = forge.cipher.createCipher('AES-GCM', key);
+    const cipher = forge.cipher.createCipher("AES-GCM", key);
     cipher.start({ iv: iv });
     cipher.update(forge.util.createBuffer(privateKeyPem));
     cipher.finish();
@@ -33,14 +32,13 @@ export const encryptPrivateKey = (privateKeyPem, password) => {
         salt: forge.util.encode64(salt),
         iv: forge.util.encode64(iv),
         tag: forge.util.encode64(tag),
-        data: forge.util.encode64(encrypted)
-    }
+        data: forge.util.encode64(encrypted),
+    };
 
     return JSON.stringify(storageObj);
 };
 
 export const decryptPrivateKey = (encryptedJson, password) => {
-
     try {
         const obj = JSON.parse(encryptedJson);
 
@@ -51,7 +49,7 @@ export const decryptPrivateKey = (encryptedJson, password) => {
 
         const key = forge.pkcs5.pbkdf2(password, salt, 10000, 32);
 
-        const decipher = forge.cipher.createDecipher('AES-GCM', key);
+        const decipher = forge.cipher.createDecipher("AES-GCM", key);
         decipher.start({ iv: iv, tag: forge.util.createBuffer(tag) });
         decipher.update(forge.util.createBuffer(data));
         const success = decipher.finish();
@@ -65,34 +63,32 @@ export const decryptPrivateKey = (encryptedJson, password) => {
         console.error("Failed to unlock private key", e);
         return null;
     }
-}
+};
 
 export const encryptMessage = (message, recieverPublicKey) => {
-
     try {
         const publicKey = forge.pki.publicKeyFromPem(recieverPublicKey);
 
-        const encrypted = publicKey.encrypt(message, 'RSA-OAEP', {
+        const encrypted = publicKey.encrypt(message, "RSA-OAEP", {
             md: forge.md.sha256.create(),
-            mgf1: { md: forge.md.sha1.create() }
+            mgf1: { md: forge.md.sha1.create() },
         });
 
         return forge.util.encode64(encrypted);
-    } catch(e) {
-        console.error("Encryption failed: ", e)
+    } catch (e) {
+        console.error("Encryption failed: ", e);
         return null;
     }
 };
 
 export const decryptMessage = (encryptedBase64, myPrivateKey) => {
-
     try {
         const privateKey = forge.pki.privateKeyFromPem(myPrivateKey);
         const encryptedBytes = forge.util.decode64(encryptedBase64);
 
-        const decrypted = privateKey.decrypt(encryptedBytes, 'RSA-OAEP', {
+        const decrypted = privateKey.decrypt(encryptedBytes, "RSA-OAEP", {
             md: forge.md.sha256.create(),
-            mgf1: { md: forge.md.sha1.create() }
+            mgf1: { md: forge.md.sha1.create() },
         });
 
         return decrypted;

@@ -1,668 +1,577 @@
+import { useState, useRef, useEffect, lazy, Suspense } from "react";
+import {
+    Search,
+    Smile,
+    Paperclip,
+    Send,
+    Info,
+    Ban,
+    Trash2,
+    X,
+    ChevronLeft,
+    LockKeyhole,
+    Check,
+    CheckCheck,
+    ImagePlus,
+    LoaderCircle,
+    MessageCircle,
+} from "lucide-react";
+const EmojiPicker = lazy(() => import("emoji-picker-react"));
 import { sendPrivateMessage, sendReadReciepts } from "../modules/webSocketService";
-import { SidebarIcon, Search, Smile, Paperclip, Send, Image, Link, Delete, UserLock, BanIcon, Trash, ChevronDown, ChevronUp, X } from "lucide-react";
-import { useState, useRef, useEffect } from "react";
-import EmojiPicker from 'emoji-picker-react';
 import { blockUsers, deleteUserChats, uploadMedia } from "../modules/userService";
 import { API_URL } from "../api/API_URL";
 import { encryptMessage } from "../modules/cryptoUtils";
+import { Avatar, IconButton, Modal } from "./ui";
 
-const Chatbox = ({ currentFriendIndex, userData, onUserBlocked, userFriends, chatMessages, setChatMessages, chatCache, setChatCache, updateFriendMsgPreview }) => {
-
-    const [ischatOptionsOpen, setChatOptionsOpen] = useState(false);
-    const [isAttachMediaMenuOpen, setAttachMediaMenuOpen] = useState(false);
-    const [isEmojiOpen, setIsEmojiOpen] = useState(false);
-    const [isBlockMenuOpen, setBlockMenuOpen] = useState(false);
-    const [isDeleteChatMenuOpen, setDeleteChatMenuOpen] = useState(false);
-    const [isSearchBoxOpen, setSearchBoxOpen] = useState(false);
-
-    const [outgoingMsg, setOutgoingMsg] = useState("");
-    const [chatDeleteStatus, setChatDeleteStatus] = useState("");
-    const [blockUserStatus, setBlockUserStatus] = useState("");
-    const [searchTerm, setSearchTerm] = useState("");
-
-    const [selectedImage, setSelectedImage] = useState(null);
-
-    const chatoptionsRef = useRef(null);
-    const attachMediaRef = useRef(null);
+export default function Chatbox({
+    currentFriendIndex,
+    userData,
+    onUserBlocked,
+    userFriends,
+    chatMessages,
+    setChatMessages,
+    setChatCache,
+    updateFriendMsgPreview,
+    onBack,
+    loading,
+    loadError,
+    onRetry,
+}) {
+    const friend = userFriends[currentFriendIndex];
+    const userId = Number(userData.id);
+    const [details, setDetails] = useState(false);
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [search, setSearch] = useState("");
+    const [emoji, setEmoji] = useState(false);
+    const [draft, setDraft] = useState("");
+    const [image, setImage] = useState(null);
+    const [confirm, setConfirm] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const bottom = useRef(null);
+    const input = useRef(null);
+    const file = useRef(null);
     const emojiRef = useRef(null);
-    const bottomRef = useRef(null);
-    const textareaRef = useRef(null);
-    const searchRef = useRef(null);
-    const fileInputRef = useRef(null);
-
-    const [currentMatchIndex, setCurrentMatchIndex] = useState(0);
-    const [totalMatches, setTotalMatches] = useState(0);
-
-    const userId = parseInt(userData?.id)
-    const currentFriendId = userFriends && userFriends[currentFriendIndex] ? userFriends[currentFriendIndex].id : null;
-
-    // Set the textArea height based on the length of messages
+    const name =
+        [friend.firstname, friend.lastname].filter(Boolean).join(" ") ||
+        friend.email ||
+        "Sphere user";
     useEffect(() => {
-        if (textareaRef.current) {
-            textareaRef.current.style.height = "auto";
-            const newHeight = Math.min(textareaRef.current.scrollHeight, 120);
-            textareaRef.current.style.height = `${newHeight}px`;
-        }
-    }, [outgoingMsg]);
-
-    // 1. Handle Click Outside (UI)
-    useEffect(() => {
-
-        const handleClickOutside = (e) => {
-            if (isAttachMediaMenuOpen && attachMediaRef.current && !attachMediaRef.current.contains(e.target)) {
-                setAttachMediaMenuOpen(false);
-            }
-            if (isEmojiOpen && emojiRef.current && !emojiRef.current.contains(e.target)) {
-                setIsEmojiOpen(false);
-            }
-            if (isSearchBoxOpen && searchRef.current && !searchRef.current.contains(e.target)) {
-                setSearchBoxOpen(false);
-            }
-        };
-        if (chatMessages.length > 0) {
-            bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-        }
-        document.addEventListener("mousedown", handleClickOutside);
-        return () => {
-            document.removeEventListener("mousedown", handleClickOutside);
-        };
-    }, [isAttachMediaMenuOpen, isEmojiOpen, chatMessages, isSearchBoxOpen]);
-
-    // 2. Send read reciepts
-    useEffect(() => {
-
-        // 1. Safety check
-        if (!currentFriendId || !chatMessages || chatMessages.length === 0) return;
-
-        const lastMessage = chatMessages[chatMessages.length - 1];
-        const readRecieptStatus = lastMessage.status;
-        const isFromFriend = String(lastMessage.senderId) === String(currentFriendId);
-        //only runs if we are looking at a specific friend and connected
-        if (isFromFriend && readRecieptStatus === "SENT") {
-            // send signal to backend: "this message has been read"
-            const receipt = {
-                senderId: userId, // actual msg sender id not reciept
-                recipientId: currentFriendId, // actual msg reciever id not receipt
-            };
-            sendReadReciepts(receipt);
-        }
-    }, [chatMessages]); // runs when we get a new msg
-
-    // 3. Handle Media file sending operation
-    const handleFileSelect = async (e) => {
-
-        const file = e.target.files[0];
-        if (!file) return;
-
-        const mediaUrl = await uploadMedia(file);
-        if (!mediaUrl) {
-            console.error("Media upload failed")
-            return
-        };
-
-        const msgType = file.type.startsWith("video") ? "VIDEO" : "IMAGE";
-
-        const msg = {
-
-            senderId: userId,
-            senderName: userData?.firstname,
-            recipientId: currentFriendId,
-            recipientName: userFriends[currentFriendIndex]?.firstname,
-            content: msgType === "IMAGE" ? "Sent a photo" : "Sent a video",
-            mediaUrl: mediaUrl,
-            type: msgType,
-            timestamp: new Date().toISOString(),
-            status: "SENT",
-        };
-        sendPrivateMessage(msg);
-        setChatMessages(prev => [...prev, msg]);
-        updateFriendMsgPreview(msg.content, msg.timestamp, currentFriendId)
-    }
-
-    // 4. Handle Sending Message
-    const handleSendMsg = () => {
-        if (outgoingMsg.trim() === "") return;
-        // encrypted message for friend
-        const cipherForFriend = encryptMessage(outgoingMsg, userFriends[currentFriendIndex]?.publicKey)
-        // encrypted message for me
-        const cipherForMe = encryptMessage(outgoingMsg, userData?.publicKey)
-
-
-        if (!cipherForFriend || !cipherForMe) {
-            alert("Encryption failed")
-            return
-        }
-
-        const packedContent = JSON.stringify({
-            r: cipherForFriend, // r = reciever
-            s: cipherForMe  // s = sender
-        })
-
-        const msg = {
-            senderId: userId,
-            senderName: userData?.firstname,
-            recipientId: currentFriendId,
-            recipientName: userFriends[currentFriendIndex]?.firstname,
-            content: packedContent,
-            timestamp: new Date().toISOString(),
-            status: "SENT",
-        };
-
-        const msgObjectForUI = {
-            senderId: userId,
-            senderName: userData?.firstname,
-            recipientId: currentFriendId,
-            recipientName: userFriends[currentFriendIndex]?.firstname,
-            content: outgoingMsg,
-            timestamp: new Date().toISOString(),
-            status: "SENT",
-        };
-        // Send to WebSocket
-        sendPrivateMessage(msg);
-        // Update UI immediately (Optimistic Update)
-        setChatMessages((prev) => [...prev, msgObjectForUI]);
-        // Update Cache immediately
-        setChatCache(caches => {
-            const currentCache = caches[currentFriendId] || [];
-            return {
-                ...caches,
-                [currentFriendId]: [...currentCache, msgObjectForUI]
-            }
+        bottom.current?.scrollIntoView({
+            behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                ? "instant"
+                : "smooth",
         });
-        updateFriendMsgPreview(msgObjectForUI.content, msgObjectForUI.timestamp, currentFriendId)
-        setOutgoingMsg("");
-    }
-
-    // 5. Block a user
-    const handleBlockUser = async () => {
-
-        const blockUser = {
-            blockedUser: currentFriendId,
-            userId: userId
-        }
-        const response = await blockUsers(blockUser);
-        if (response.success) {
-            setBlockUserStatus("This user has been blocked by you")
-            setBlockMenuOpen(false)
-            // Call the callback to refresh user data
-            if (onUserBlocked) onUserBlocked();
-        } else {
-            if (response.status === 409) {
-                setBlockUserStatus("This user is already blocked")
-            } else {
-                alert("something went wrong, try again later")
-            }
-        }
-    }
-
-    // 6. Delete chats
-    const handleDeleteChats = async () => {
-        const deleteChat = {
-            senderId: userId,
-            recipientId: currentFriendId
-        }
-        const response = await deleteUserChats(deleteChat);
-        if (response.success) {
-            setChatDeleteStatus("All chats have been deleted")
-            setDeleteChatMenuOpen(false)
-            setChatMessages(prev =>
-                prev.filter(
-                    msg =>
-                        !(
-                            (msg.senderId == userId && msg.recipientId == currentFriendId) ||
-                            (msg.senderId == currentFriendId && msg.recipientId == userId)
-                        )
-                )
-            );
-
-        } else {
-            setChatDeleteStatus("Failed to delete chats, please try again later")
-        }
-    }
-
-    // 7. Format time stamp
-    const formatTime = (isoString) => {
-
-        if (!isoString) return "";
-        const date = new Date(isoString);
-        return date.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-    }
-
-    // 8. Search chats
-    const handleSearch = (msg) => {
-        setSearchTerm(msg);
-        setCurrentMatchIndex(0);
-    }
-
-    // 9. Search chat navigation function
-    const handleNext = () => {
-        if (totalMatches === 0) return;
-        setCurrentMatchIndex((prev) => (prev + 1) % totalMatches);
-    };
-
-    // 10. Search chat navigation function
-    const handlePrev = () => {
-        if (totalMatches === 0) return;
-        setCurrentMatchIndex((prev) => (prev - 1 + totalMatches) % totalMatches);
-    }
-
-    // 11. This effect handles counting, scrolling and active styling
+        const last = chatMessages.at(-1);
+        if (last && Number(last.senderId) === Number(friend.id) && last.status === "SENT")
+            sendReadReciepts({ senderId: userId, recipientId: friend.id });
+    }, [chatMessages, friend.id, userId]);
     useEffect(() => {
-        if (!searchTerm) {
-            setTotalMatches(0);
-            return;
+        if (input.current) {
+            input.current.style.height = "auto";
+            input.current.style.height = `${Math.min(input.current.scrollHeight, 130)}px`;
         }
-        // Wait a tick for React to render the HighlightedText spans
-        const timeoutId = setTimeout(() => {
-            const matches = document.querySelectorAll('.search-match');
-            setTotalMatches(matches.length);
-
-            if (matches.length > 0) {
-                // Remove 'active' style from ALL matches first
-                matches.forEach(m => {
-                    m.classList.remove('bg-primary', 'scale-110');
-                    m.classList.add('bg-primary');
-                });
-
-                const activeIndex = currentMatchIndex % matches.length;
-                const activeElement = matches[activeIndex];
-
-                if (activeElement) {
-                    activeElement.classList.remove('bg-primary');
-                    activeElement.classList.add('bg-primary', 'scale-110');
-
-                    activeElement.scrollIntoView({
-                        behavior: "smooth",
-                        block: "center"
-                    });
-                }
-            }
-        }, 100); // Small delay to ensure DOM is ready
-
-        return () => clearTimeout(timeoutId);
-    }, [searchTerm, currentMatchIndex, chatMessages]); // Run when search, index, or messages change
-
-    // Helper Component: Splits text and highlights matches
-    const HighlightedText = ({ text, highlight }) => {
-        if (!highlight || !highlight.trim()) {
-            return text;
-        }
-        // Regex Explanation:
-        // ( ) = Capture group (so we don't lose the delimiter)
-        // gi  = Global + Case Insensitive
-        const parts = text.split(new RegExp(`(${highlight})`, 'gi'));
-        return (
-            <span>
-                {parts.map((part, index) =>
-                    part.toLowerCase() === highlight.toLowerCase() ? (
-                        <span key={index} className="search-match bg-primary text-black font-semibold rounded px-0.5">
-                            {part}
-                        </span>
-                    ) : (
-                        part
-                    )
-                )}
-            </span>
-        );
+    }, [draft]);
+    useEffect(() => {
+        if (!emoji) return;
+        const close = (e) => {
+            if (!emojiRef.current?.contains(e.target)) setEmoji(false);
+        };
+        const key = (e) => {
+            if (e.key === "Escape") setEmoji(false);
+        };
+        document.addEventListener("mousedown", close);
+        document.addEventListener("keydown", key);
+        return () => {
+            document.removeEventListener("mousedown", close);
+            document.removeEventListener("keydown", key);
+        };
+    }, [emoji]);
+    const append = (msg) => {
+        setChatMessages((prev) => [...prev, msg]);
+        setChatCache((prev) => ({ ...prev, [friend.id]: [...(prev[friend.id] || []), msg] }));
+        updateFriendMsgPreview(msg.content, msg.timestamp, friend.id);
     };
-
+    const baseMessage = () => ({
+        senderId: userId,
+        senderName: userData.firstname,
+        recipientId: friend.id,
+        recipientName: friend.firstname,
+        timestamp: new Date().toISOString(),
+        status: "SENT",
+    });
+    const send = (e) => {
+        e?.preventDefault();
+        if (!draft.trim()) return;
+        setError("");
+        try {
+            const r = encryptMessage(draft, friend.publicKey),
+                s = encryptMessage(draft, userData.publicKey);
+            if (!r || !s) {
+                setError("Couldn’t encrypt this message. Please sign in again.");
+                return;
+            }
+            const msg = baseMessage();
+            if (sendPrivateMessage({ ...msg, content: JSON.stringify({ r, s }) }) === false) {
+                setError("You’re not connected. Please try sending again shortly.");
+                return;
+            }
+            append({ ...msg, content: draft });
+            setDraft("");
+            setEmoji(false);
+            input.current?.focus();
+        } catch {
+            setError("Couldn’t send this message. Please try again.");
+        }
+    };
+    const upload = async (e) => {
+        const selected = e.target.files?.[0];
+        if (!selected) return;
+        setBusy(true);
+        setError("");
+        try {
+            const url = await uploadMedia(selected);
+            if (!url) throw new Error();
+            const type = selected.type.startsWith("video") ? "VIDEO" : "IMAGE";
+            const msg = {
+                ...baseMessage(),
+                type,
+                mediaUrl: url,
+                content: type === "IMAGE" ? "Sent a photo" : "Sent a video",
+            };
+            if (sendPrivateMessage(msg) === false) {
+                setError("You’re not connected. Please attach the file again when connected.");
+                return;
+            }
+            append(msg);
+        } catch {
+            setError("Upload failed. Please try again.");
+        } finally {
+            setBusy(false);
+            e.target.value = "";
+        }
+    };
+    const performAction = async () => {
+        setBusy(true);
+        setError("");
+        try {
+            const result =
+                confirm === "block"
+                    ? await blockUsers({ blockedUser: friend.id, userId })
+                    : await deleteUserChats({ senderId: userId, recipientId: friend.id });
+            if (!result.success) {
+                setError("Couldn’t complete that action. Please try again.");
+                return;
+            }
+            if (confirm === "block") onUserBlocked();
+            else {
+                setChatMessages([]);
+                setChatCache((prev) => ({ ...prev, [friend.id]: [] }));
+                updateFriendMsgPreview("", null, friend.id);
+            }
+            setConfirm(null);
+        } finally {
+            setBusy(false);
+        }
+    };
+    const mediaUrl = (url) => (url?.startsWith("http") ? url : `${API_URL}${url}`);
+    const visible = chatMessages.filter(
+        (m) =>
+            !search ||
+            String(m.content || "")
+                .toLowerCase()
+                .includes(search.toLowerCase())
+    );
+    const media = chatMessages.filter((m) => m.type === "IMAGE" || m.type === "VIDEO");
     return (
-        <div className="h-full bg-[#2a293a] ml-4 min-h-0 rounded-2xl flex flex-row transition-all duration-300 ease-in-out w-full">
-
-            {/* Main Chat Box */}
-            <div
-                className={`flex flex-col h-full justify-between rounded-xl transition-all duration-300 ease-in-out ${ischatOptionsOpen ? "w-[calc(100%-22rem)]" : "w-full"} border-1 border-accent gap-y-1`}>
-
-                {/* Top bar */}
-                <div className="flex flex-row justify-between items-center gap-x-5 px-4 py-2">
-                    <div className="flex items-center gap-2 rounded-xl">
-                        <div className="w-15 h-15 rounded-full bg-neutral-500 overflow-hidden">
-                            {userFriends[currentFriendIndex]?.profilepicUrl !== null && (
-                                <img src={`${API_URL}${userFriends[currentFriendIndex]?.profilepicUrl}`} className="w-20 h-20 rounded-full"
-                                    onClick={() => setSelectedImage(`${API_URL}${userFriends[currentFriendIndex]?.profilepicUrl}`)} />
-                            )}
-                        </div>
-                        <span className="text-primary text-lg font-semibold">{userFriends[currentFriendIndex].firstname || "Sphere_User"}</span>
+        <div className="chat-layout">
+            <section className="chat-main">
+                <header className="chat-header">
+                    <IconButton
+                        label="Back to conversations"
+                        className="mobile-back"
+                        onClick={onBack}
+                    >
+                        <ChevronLeft size={22} />
+                    </IconButton>
+                    <Avatar user={friend} />
+                    <div className="chat-person">
+                        <h2>{name}</h2>
+                        <span>
+                            <LockKeyhole size={12} /> Your private conversation
+                        </span>
                     </div>
-                    {isSearchBoxOpen && (
-                        <div ref={searchRef} className="w-1/2 h-full">
-                            <form
-                                onSubmit={(e) => e.preventDefault()}
-                                className="text-primary h-full flex items-center px-4 rounded-xl gap-x-5">
-                                <input
-                                    type="text"
-                                    placeholder="Look for chats"
-                                    className="w-full h-full text-center bg-transparent outline-none border-b-2 border-neutral-300 text-white"
-                                    autoFocus
-                                    value={searchTerm}
-                                    onChange={(e) => handleSearch(e.target.value)}
-                                    onKeyDown={(e) => {
-                                        if (e.key === "Enter") handleNext;
-                                    }}
-                                />
-
-                                {searchTerm && (
-                                    <div className="flex items-center gap-x-2 border-l border-neutral-600 pl-2">
-                                        <span className="text-xs text-textcolor whitespace-nowrap min-w-[30px] text-center">
-                                            {totalMatches > 0 ? `${currentMatchIndex + 1}/${totalMatches}` : "0/0"}
-                                        </span>
-                                        <div className="flex flex-col">
-                                            <button onClick={handlePrev} className="hover:text-white text-neutral-400">
-                                                <ChevronUp size={20} />
-                                            </button>
-                                            <button onClick={handleNext} className="hover:text-white text-neutral-400">
-                                                <ChevronDown size={20} />
-                                            </button>
-                                        </div>
-                                    </div>
-                                )}
-                                <button
-                                    onClick={() => {
-                                        setSearchTerm("");
-                                        setSearchBoxOpen(false);
-                                    }}>
-                                    <X size={20} className="text-textcolor hover:text-primary" />
-                                </button>
-                            </form>
-                        </div>
-                    )}
-                    <div className="flex flex-row gap-8 justify-center items-center">
-                        <Search className="text-primary cursor-pointer" onClick={() => { setSearchBoxOpen(true) }} />
-                        <SidebarIcon
-                            className="text-primary cursor-pointer"
+                    <div className="chat-actions">
+                        <IconButton
+                            label="Search messages"
+                            className={searchOpen ? "is-active" : ""}
                             onClick={() => {
-                                setChatOptionsOpen(prev => !prev);
-                                setBlockMenuOpen(false);
-                                setDeleteChatMenuOpen(false);
-                                setBlockUserStatus("");
-                                setChatDeleteStatus("");
+                                setSearchOpen(!searchOpen);
+                                setSearch("");
                             }}
-                        />
-                    </div>
-                </div>
-
-                {/* Chat Messages */}
-                <div className="flex flex-col flex-grow min-h-0 overflow-y-auto bg-box rounded-xs p-6 justify-start no-scrollbar">
-                    <div className="flex flex-col w-full gap-y-4">
-                        {/* Check if chatMessages is an Array before mapping */}
-                        {Array.isArray(chatMessages) && chatMessages.map((msg, index) => (
-                            <div key={msg.id || `msg-${msg.timestamp}-${msg.senderId}`} >
-                                {/* CHECK TYPE HERE */}
-                                {/* CASE 1: It is an Image */}
-                                {msg.type === "IMAGE" ? (
-                                    <div className="flex flex-col">
-                                        <img
-                                            src={`${API_URL}${msg.mediaUrl}`} // e.g. http://localhost:8080/uploads/abc.jpg
-                                            alt="shared"
-                                            className={`max-w-sm rounded-lg cursor-pointer hover:opacity-90 transition
-                                                        ${msg.senderId == userId ? "ml-auto bg-neutral-600" : "mr-auto bg-neutral-700"}
-                                            `}
-                                            onClick={() => setSelectedImage(`${API_URL}${msg.mediaUrl}`)}
-                                        />
-                                        {/* Optional: Show caption if exists */}
-                                        {msg.content !== "Sent a photo" && <p className="mt-1 text-sm">{msg.content}</p>}
-                                    </div>
-                                )
-                                    /* CASE 2: It is a Video */
-                                    : msg.type === "VIDEO" ? (
-                                        <div className="flex flex-col">
-                                            <video
-                                                src={`${API_URL}${msg.mediaUrl}`}
-                                                controls
-                                                className="max-w-sm rounded-lg"
-                                            />
-                                        </div>
-                                    )
-                                        /* CASE 3: Standard Text */
-                                        : (
-                                            <div
-                                                key={index}
-                                                id={`chat-msg-${msg.id}`}
-                                                className={`px-3 py-3 rounded-xl text-white w-fit break-words flex flex-row items-end
-                                                        ${msg.senderId == userId ? "ml-auto bg-accent" : "mr-auto bg-[#302f3b]"}
-                                                        ${msg.highlight ? " chat-message highlight" : ""}`.trim()}
-                                            >
-                                                <p className="break-words max-w-xs mr-3">
-                                                    <HighlightedText
-                                                        text={msg.content}
-                                                        highlight={searchTerm}
-                                                    />
-                                                </p>
-                                                <div className="flex flex-row items-end gap-2">
-                                                    <p className="text-[10px]">{formatTime(msg.timestamp)}</p>
-                                                    {msg.senderId === userId && (
-                                                        <span className="text-[10px]">
-                                                            {msg.status === "READ" ? (
-                                                                // DOUBLE BLUE TICKS
-                                                                <span className="text-textcolor">✓✓</span>
-                                                            ) : (
-                                                                // SINGLE GREY TICK
-                                                                <span className="text-black">✓</span>
-                                                            )}
-                                                        </span>
-                                                    )}
-                                                </div>
-                                            </div>
-                                        )}
-                            </div>
-                        ))}
-                        <div ref={bottomRef} />
-                    </div>
-                </div>
-
-                {/* Chat Input */}
-                <div className="w-full flex flex-row items-center gap-4 p-1">
-                    <div className="bg-box h-40px py-1 px-4 rounded-lg w-full border-1 border-accent">
-                        <form action="" className="flex-grow">
-                            <textarea
-                                ref={textareaRef}
-                                rows={1}
-                                type="text"
-                                value={outgoingMsg}
-                                onChange={
-                                    (e) => {
-                                        setOutgoingMsg(e.target.value)
-                                    }
-                                }
-                                onKeyDown={(e) => {
-                                    if (e.key === "Enter" && !e.shiftKey) {
-                                        e.preventDefault();
-                                        handleSendMsg();
-                                    }
-                                }}
-                                placeholder="Write a message..."
-                                className="w-full p-4 rounded-lg text-white border-none focus:outline-none resize-none overflow-y-auto max-h-32"
-                            />
-                        </form>
-                    </div>
-
-                    <div className="relative group flex bg-box items-center p-4 rounded-xl border-1 border-accent" onClick={() => setIsEmojiOpen(prev => !prev)}>
-                        <Smile className="text-primary cursor-pointer" />
-                        {/* <div className="absolute bottom-[-2rem] left-1/2 transform -translate-x-1/2 bg-neutral-800 text-white text-xs px-2 py-1
-                                        rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
-                            Emoji
-                        </div> */}
-                    </div>
-
-                    <div className="relative group flex bg-box items-center p-4 rounded-xl border-1 border-accent" onClick={() => setAttachMediaMenuOpen(prev => !prev)}>
-                        <Paperclip className="text-primary cursor-pointer" />
-                        {/* <div className="absolute bottom-[-2rem] left-1/2 transform -translate-x-1/2 bg-neutral-800 text-white text-xs px-2 py-1 
-                                        rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10">
-                            Attach a file
-                        </div> */}
-                    </div>
-
-                    <div className="relative group flex bg-accent items-center p-4 rounded-xl cursor-pointer border-1 border-accent" onClick={handleSendMsg}>
-                        <Send className="text-primary cursor-pointer" />
-                        {/* <div className="absolute bottom-[-2rem] left-1/2 transform -translate-x-1/2 bg-neutral-800 text-white text-xs px-2 py-1 
-                                        rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap z-10"
                         >
-                            Send
-                        </div> */}
-                    </div>
-                </div>
-            </div>
-
-            {/* Select Emoji option */}
-            {isEmojiOpen && (
-                <div
-                    ref={emojiRef}
-                    className={`absolute bottom-[110px] ${ischatOptionsOpen ? "right-[calc(100%-93rem)]" : "right-8"} z-50 transition-all duration-300 ease-in-out`}>
-                    <EmojiPicker
-                        onEmojiClick={(emojiData) => setOutgoingMsg(prev => prev + emojiData.emoji)}
-                        theme="dark"
-                    />
-                </div>
-            )}
-
-            {/* Attach media menu */}
-            {isAttachMediaMenuOpen && (
-                <div
-                    ref={attachMediaRef}
-                    className={`absolute bottom-[110px] ${ischatOptionsOpen ? "right-[calc(100%-93rem)]" : "right-8"} w-50 bg-secondary rounded-lg shadow-lg z-10 transition-transform ease-in-out duration-300`}
-
-                >
-                    <ul className="divide-y">
-                        <li className="p-4 hover:bg-box cursor-pointer text-black hover:text-textcolor duration-300 rounded-lg"
-                            onClick={() => fileInputRef.current.click()}
+                            <Search size={20} />
+                        </IconButton>
+                        <IconButton
+                            label="Conversation details"
+                            className={details ? "is-active" : ""}
+                            onClick={() => setDetails(!details)}
                         >
-                            Photos or Videos
-                        </li>
-                    </ul>
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        style={{ display: "none" }}
-                        onChange={handleFileSelect}
-                        accept="image/*,video/*"
-                    />
-                </div>
-            )}
-
-            {/* Chat Options Sidebar */}
-            {ischatOptionsOpen && (
-                <div
-                    ref={chatoptionsRef}
-                    className="w-90 h-full bg-box shadow-lg rounded-xl ml-4 transition-all duration-300 ease-in-out overflow-auto border-1 border-accent">
-                    <div className="flex flex-col gap-y-6 py-4">
-                        <p className="text-sm text-primary font-semibold ml-6">User Info</p>
-                        <div className="flex flex-row items-center gap-x-4 ml-6">
-                            <div className="w-20 h-20 rounded-full bg-neutral-400 overflow-hidden">
-                                {userFriends[currentFriendIndex]?.profilepicUrl !== null && (
-                                    <img src={`${API_URL}${userFriends[currentFriendIndex]?.profilepicUrl}`} className="w-20 h-20 rounded-full"
-                                        onClick={() => setSelectedImage(`${API_URL}${userFriends[currentFriendIndex]?.profilepicUrl}`)} />
-                                )}
-                            </div>
-                            <p className="text-lg text-white">{userFriends[currentFriendIndex].firstname || "Sphere"} {userFriends[currentFriendIndex].lastname || "User"}</p>
-                        </div>
-                        <span className="h-2 w-full bg-accent"></span>
-                        <div className="flex flex-col ml-6 gap-1">
-                            <p className="text-sm text-white ">{userFriends[currentFriendIndex].email || "No email availabel"}</p>
-                            <p className="text-xs text-primary">Email id</p>
-                        </div>
-                        <div className="flex flex-col ml-6 gap-1">
-                            <p className="text-sm text-white ">{userFriends[currentFriendIndex].bio || "Not availabel"}</p>
-                            <p className="text-xs text-primary">Bio</p>
-                        </div>
-                        <span className="h-2 w-full bg-accent"></span>
-                        <div className="flex flex-row items-center gap-x-4 text-textcolor ml-6 cursor-pointer">
-                            <Image size={17} />
-                            <p className="text-sm">2 photos</p>
-                        </div>
-                        <div className="flex flex-row items-center gap-x-4 text-white ml-6 cursor-pointer">
-                            <Link size={17} />
-                            <p className="text-sm">5 shared links</p>
-                        </div>
-                        <span className="h-2 w-full bg-accent"></span>
-                        <div
-                            onClick={() => { setDeleteChatMenuOpen(true) }}
-                            className="flex flex-row items-center gap-x-4 ml-6 cursor-pointer">
-                            <Delete size={17} className="text-red-500"/>
-                            <p className="text-sm text-textcolor">Delete chat history</p>
-                        </div>
-                        {isDeleteChatMenuOpen && (
-                            <div className="bg-neutral-700 px-6 py-4">
-                                <h1 className="text-white text-sm"> Are you sure you want to delete all chats?</h1>
-                                <div className="flex flex-row justify-between mt-4">
-                                    <button
-                                        onClick={handleDeleteChats}
-                                        className="text-red-500 text-sm flex flex-row gap-2 p-2 cursor-pointer bg-neutral-800 rounded-lg items-center hover:bg-neutral-900 duration-300">
-                                        <Trash size={17} />
-                                        Delete
-                                    </button>
-                                    <button
-                                        onClick={() => setDeleteChatMenuOpen(false)}
-                                        className="text-white text-sm cursor-pointer bg-neutral-500 p-2 rounded-lg items-center hover:bg-neutral-900 duration-300">
-                                        Cancel
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                        {chatDeleteStatus && (
-                            <div>
-                                <h1 className="text-red-500 text-center">{chatDeleteStatus}</h1>
-                            </div>
-                        )}
-                        <div
-                            onClick={() => setBlockMenuOpen(true)}
-                            className="flex flex-row items-center gap-x-4 ml-6 cursor-pointer">
-                            <UserLock size={17} className="text-red-500"/>
-                            <p className="text-sm text-textcolor">Block User</p>
-                        </div>
-                        {isBlockMenuOpen && (
-                            <div className="bg-neutral-700 px-6 py-4">
-                                <h1 className="text-white text-sm">Are you sure you want to block this user?</h1>
-                                <div className="flex flex-row justify-between mt-4">
-                                    <button
-                                        onClick={handleBlockUser}
-                                        className="text-red-500 text-sm flex flex-row gap-2 cursor-pointer bg-neutral-800 p-2 rounded-lg items-center hover:bg-neutral-900 duration-300">
-                                        <BanIcon size={17} />
-                                        Block
-                                    </button>
-                                    <button
-                                        onClick={() => setBlockMenuOpen(false)}
-                                        className="text-white text-sm cursor-pointer bg-neutral-500 p-2 rounded-lg items-center hover:bg-neutral-900 duration-300">
-                                        Cancel
-                                    </button>
-                                </div>
-                            </div>
-                        )}
-                        {blockUserStatus && (
-                            <div>
-                                <h1 className="text-red-500 text-center">{blockUserStatus}</h1>
-                            </div>
-                        )}
+                            <Info size={20} />
+                        </IconButton>
                     </div>
-                </div>
-            )}
-
-            {/* FULL SCREEN IMAGE MODAL */}
-            {selectedImage && (
-                <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-opacity-80 backdrop-blur-xl p-4"
-                    onClick={() => setSelectedImage(null)} // Click background to close
-                >
-                    <div className="relative max-w-full max-h-full">
-                        <img
-                            src={selectedImage}
-                            alt="Full size"
-                            className="max-h-[90vh] max-w-[90vw] rounded-lg shadow-2xl object-contain"
+                </header>
+                {searchOpen && (
+                    <div className="chat-search">
+                        <Search size={18} />
+                        <input
+                            autoFocus
+                            aria-label="Search messages"
+                            placeholder="Find something in this conversation…"
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
                         />
-
-                        {/* Close Button (Optional, since background click works) */}
-                        <div className="flex justify-center">
+                        <span>{search ? `${visible.length} found` : ""}</span>
+                        <IconButton
+                            label="Close search"
+                            onClick={() => {
+                                setSearchOpen(false);
+                                setSearch("");
+                            }}
+                        >
+                            <X size={18} />
+                        </IconButton>
+                    </div>
+                )}
+                <div className="message-canvas">
+                    <div className="privacy-note">
+                        <LockKeyhole size={13} /> A conversation just between you two.
+                    </div>
+                    {loading ? (
+                        <div className="chat-empty">
+                            <LoaderCircle className="spin" />
+                            <p>Getting your conversation ready…</p>
+                        </div>
+                    ) : loadError ? (
+                        <div className="chat-empty">
+                            <p role="alert">{loadError}</p>
                             <button
-                                className="absolute -top-10 text-white hover:text-gray-300 text-sm font-bold p-2 bg-neutral-500 w-10 h-10 rounded-full"
-                                onClick={() => setSelectedImage(null)}
+                                className="button button-secondary"
+                                onClick={onRetry}
                             >
-                                ✕
+                                Try again
                             </button>
                         </div>
+                    ) : visible.length === 0 ? (
+                        <div className="chat-empty">
+                            <span className="section-icon">
+                                <MessageCircle size={25} />
+                            </span>
+                            <h3>
+                                {search
+                                    ? "No messages found"
+                                    : "Every friendship starts with hello."}
+                            </h3>
+                            <p>
+                                {search
+                                    ? "Try another word or clear your search."
+                                    : `Send ${friend.firstname || "your friend"} a little something.`}
+                            </p>
+                        </div>
+                    ) : (
+                        visible.map((msg, i) => {
+                            const mine = Number(msg.senderId) === userId;
+                            const date = msg.timestamp
+                                ? new Date(msg.timestamp).toLocaleDateString([], {
+                                      month: "long",
+                                      day: "numeric",
+                                  })
+                                : "";
+                            const previousDate = visible[i - 1]?.timestamp
+                                ? new Date(visible[i - 1].timestamp).toLocaleDateString([], {
+                                      month: "long",
+                                      day: "numeric",
+                                  })
+                                : "";
+                            return (
+                                <div
+                                    key={msg.id || `${msg.timestamp}-${i}`}
+                                    className="message-entry"
+                                >
+                                    {date !== previousDate && (
+                                        <div className="date-divider">
+                                            <span>{date}</span>
+                                        </div>
+                                    )}
+                                    <div
+                                        className={`message-row ${mine ? "outgoing" : "incoming"}`}
+                                    >
+                                        {!mine && (
+                                            <Avatar
+                                                user={friend}
+                                                size="avatar-small"
+                                            />
+                                        )}
+                                        <div className="message-bubble">
+                                            {msg.type === "IMAGE" ? (
+                                                <button
+                                                    className="media-button"
+                                                    onClick={() => setImage(mediaUrl(msg.mediaUrl))}
+                                                >
+                                                    <img
+                                                        src={mediaUrl(msg.mediaUrl)}
+                                                        alt="Shared photo"
+                                                        loading="lazy"
+                                                    />
+                                                </button>
+                                            ) : msg.type === "VIDEO" ? (
+                                                <video
+                                                    src={mediaUrl(msg.mediaUrl)}
+                                                    controls
+                                                    preload="metadata"
+                                                />
+                                            ) : (
+                                                <p>{msg.content}</p>
+                                            )}
+                                            <div className="message-meta">
+                                                <time>
+                                                    {msg.timestamp
+                                                        ? new Date(
+                                                              msg.timestamp
+                                                          ).toLocaleTimeString([], {
+                                                              hour: "2-digit",
+                                                              minute: "2-digit",
+                                                          })
+                                                        : ""}
+                                                </time>
+                                                {mine && (
+                                                    <span
+                                                        aria-label={
+                                                            msg.status === "READ" ? "Read" : "Sent"
+                                                        }
+                                                    >
+                                                        {msg.status === "READ" ? (
+                                                            <CheckCheck size={15} />
+                                                        ) : (
+                                                            <Check size={15} />
+                                                        )}
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                    <div ref={bottom} />
+                </div>
+                <div className="composer-area">
+                    {error && (
+                        <div
+                            role="alert"
+                            className="notice notice-error"
+                        >
+                            {error}
+                            <IconButton
+                                label="Dismiss error"
+                                onClick={() => setError("")}
+                            >
+                                <X size={16} />
+                            </IconButton>
+                        </div>
+                    )}
+                    <form
+                        className="composer"
+                        onSubmit={send}
+                    >
+                        <IconButton
+                            label="Attach photo or video"
+                            disabled={busy}
+                            onClick={() => file.current?.click()}
+                        >
+                            {busy ? (
+                                <LoaderCircle
+                                    className="spin"
+                                    size={21}
+                                />
+                            ) : (
+                                <Paperclip size={21} />
+                            )}
+                        </IconButton>
+                        <input
+                            hidden
+                            ref={file}
+                            type="file"
+                            accept="image/*,video/*"
+                            onChange={upload}
+                        />
+                        <textarea
+                            ref={input}
+                            rows={1}
+                            aria-label="Message"
+                            placeholder={`Message ${friend.firstname || "your friend"}…`}
+                            value={draft}
+                            onChange={(e) => setDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing)
+                                    send(e);
+                            }}
+                        />
+                        <div
+                            ref={emojiRef}
+                            className="emoji-control"
+                        >
+                            <IconButton
+                                label="Choose emoji"
+                                className={emoji ? "is-active" : ""}
+                                onClick={() => setEmoji(!emoji)}
+                            >
+                                <Smile size={21} />
+                            </IconButton>
+                            {emoji && (
+                                <div className="emoji-popover">
+                                    <Suspense
+                                        fallback={<div className="notice">Loading emoji...</div>}
+                                    >
+                                        <EmojiPicker
+                                            theme="dark"
+                                            width="100%"
+                                            height={360}
+                                            onEmojiClick={(item) =>
+                                                setDraft((prev) => prev + item.emoji)
+                                            }
+                                        />
+                                    </Suspense>
+                                </div>
+                            )}
+                        </div>
+                        <button
+                            className="send-button"
+                            type="submit"
+                            aria-label="Send message"
+                            disabled={!draft.trim() || busy}
+                        >
+                            <Send size={19} />
+                        </button>
+                    </form>
+                    <div className="composer-hint">
+                        <span>Make someone’s day. Say hello.</span>
+                        <span>Enter to send · Shift + Enter for a new line</span>
                     </div>
                 </div>
+            </section>
+            {details && (
+                <aside className="details-panel">
+                    <header>
+                        <span>Conversation details</span>
+                        <IconButton
+                            label="Close details"
+                            onClick={() => setDetails(false)}
+                        >
+                            <X size={19} />
+                        </IconButton>
+                    </header>
+                    <div className="details-person">
+                        <Avatar
+                            user={friend}
+                            size="avatar-large"
+                        />
+                        <h3>{name}</h3>
+                        <p>{friend.email}</p>
+                    </div>
+                    <div className="details-section">
+                        <span className="eyebrow">ABOUT</span>
+                        <p>{friend.bio || "A little mystery. No bio just yet."}</p>
+                    </div>
+                    <div className="details-section">
+                        <span className="eyebrow">SHARED IN THIS CONVERSATION</span>
+                        <p className="media-count">
+                            <ImagePlus size={17} />
+                            {media.length} photos & videos loaded
+                        </p>
+                        <div className="media-grid">
+                            {media
+                                .filter((m) => m.type === "IMAGE")
+                                .map((m, i) => (
+                                    <button
+                                        key={m.id || i}
+                                        onClick={() => setImage(mediaUrl(m.mediaUrl))}
+                                    >
+                                        <img
+                                            alt="Shared photo"
+                                            src={mediaUrl(m.mediaUrl)}
+                                        />
+                                    </button>
+                                ))}
+                        </div>
+                    </div>
+                    <div className="details-section danger-actions">
+                        <button onClick={() => setConfirm("delete")}>
+                            <Trash2 size={17} />
+                            Delete chat history
+                        </button>
+                        <button onClick={() => setConfirm("block")}>
+                            <Ban size={17} />
+                            Block this person
+                        </button>
+                    </div>
+                </aside>
+            )}
+            {confirm && (
+                <Modal
+                    title={confirm === "block" ? "Block this person?" : "Delete chat history?"}
+                    onClose={() => setConfirm(null)}
+                >
+                    <div className="modal-body">
+                        <p className="muted">
+                            {confirm === "block"
+                                ? "This person will be removed from your friends. You can unblock them in your profile."
+                                : "This removes the conversation history. This action cannot be undone."}
+                        </p>
+                        <div className="button-row">
+                            <button
+                                className="button button-secondary"
+                                onClick={() => setConfirm(null)}
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                className="button button-danger"
+                                disabled={busy}
+                                onClick={performAction}
+                            >
+                                {busy
+                                    ? "Please wait…"
+                                    : confirm === "block"
+                                      ? "Block person"
+                                      : "Delete history"}
+                            </button>
+                        </div>
+                        {error && (
+                            <p
+                                role="alert"
+                                className="notice notice-error"
+                            >
+                                {error}
+                            </p>
+                        )}
+                    </div>
+                </Modal>
+            )}
+            {image && (
+                <Modal
+                    title="Shared photo"
+                    wide
+                    onClose={() => setImage(null)}
+                >
+                    <img
+                        className="image-preview"
+                        src={image}
+                        alt="Shared photo, full size"
+                    />
+                </Modal>
             )}
         </div>
     );
-};
-
-export default Chatbox;
+}
