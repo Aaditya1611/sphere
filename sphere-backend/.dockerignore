@@ -1,0 +1,8 @@
+.git
+.gitignore
+.env
+.idea
+.settings
+target
+bin
+*.iml

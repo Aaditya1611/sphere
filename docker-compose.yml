@@ -1,42 +1,62 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: sphere-db
     restart: always
     env_file:
       - ./sphere-backend/.env
     environment:
-      POSTGRES_USER: ${DB_USERNAME}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_USER: ${DB_USERNAME:-sphere}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-sphere}
       POSTGRES_DB: sphere
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-sphere} -d sphere"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   backend:
-    build: ./sphere-backend
-    container_name: sphere-api
+    build:
+      context: ./sphere-backend
+      dockerfile: Dockerfile
     depends_on:
-      - db
+      db:
+        condition: service_healthy
     env_file:
       - ./sphere-backend/.env
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/sphere
-      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME}
-      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD}
-      MAIL_USERNAME: ${MAIL_USERNAME}
-      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      SPRING_DATASOURCE_USERNAME: ${DB_USERNAME:-sphere}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-sphere}
+      MAIL_USERNAME: ${MAIL_USERNAME:-}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
     ports:
       - "8080:8080"
-  
-  frontend: 
-    build: ./sphere-frontend
-    container_name: sphere_ui
+    volumes:
+      - chat_media:/home/rocks/Work/sphere-user-media-data/chatMediaUploads
+      - profile_media:/home/rocks/Work/sphere-user-media-data/usersProfilePic
+    restart: always
+
+  frontend:
+    build:
+      context: ./sphere-frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "5173:80"
+    restart: always
 
 volumes:
   postgres_data:
+  chat_media:
+  profile_media:
