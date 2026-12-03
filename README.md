@@ -1,65 +1,137 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-
 # Sphere
 
+Sphere is an open-source, private chat application for real-time conversations with friends. It is built with a React frontend and a Spring Boot backend, with PostgreSQL for persistent data.
 
-This Project aims to build a open source, private and secure chat app that can run totally on your individual machine with as minimum configuration as possible.
-You can run the server for this chatapp on you local machine, add a domain of your own choice and share it with the people you want to connect. 
-The database will be available only on your local machine, all userInfo and chats are fully encrypted.
+## Features
 
+- **Real-time private messaging** using SockJS and STOMP over WebSockets
+- **JWT authentication** with login and protected application routes
+- **Account signup and email OTP verification**
+- **End-to-end text encryption** with RSA-OAEP message encryption and an AES-GCM-protected private key
+- **Message status** indicators for sent and read messages
+- **Message search** within individual conversations
+- **Emoji picker** and responsive message composer
+- **Photo and video sharing** with a shared-media view in conversation details
+- **Friend discovery and requests** by email
+- **Block and unblock controls** with blocked-user management
+- **Conversation and account management**, including chat deletion and profile editing
+- **Profile photos, names, and bios**
+- **Sphere Chatbot** powered by Google Gemini
+- **Modern responsive UI** for desktop and mobile browsers
+- **Docker Compose setup** for PostgreSQL, the backend, and the frontend
 
-## Project Details :-
-**Frontend: React, TailwindCSS**  
-**Backend: Spring Boot**  
-**Database: Postgresql**
+## Tech Stack
 
-WebSocket, RabbitMQ has been used for realtime msg delivery  
-Spring Security has been used for Authentication  
-Bcrypt encoder has been used for hashing User data, however this is subjected to change in near future
+- **Frontend:** React 19, Vite, Tailwind CSS, STOMP/SockJS, node-forge
+- **Backend:** Java 21, Spring Boot 3.4, Spring Security, Spring WebSocket
+- **Database:** PostgreSQL
+- **Messaging:** SockJS/STOMP WebSockets
+- **AI:** Google Gemini API
+- **Deployment:** Docker and Docker Compose
 
-**The project is in its very early phase, however you can still clone the repo and run it on your local machine and track the progress.**  
-**To run this application, you need the following packages installed on your system**
+## Local Development
 
-Jdk version 21  
-npm version 11.6.1  
-Postgresql version 18.1  
+### Prerequisites
 
-## Warning
-**This method has been tested only in linux environment, it might require a few tweaks to run it on other Operating systems**
+- JDK 21
+- Node.js and npm
+- PostgreSQL 16 or 18
+- Docker and Docker Compose (optional)
 
-**Clone the repository**
+### Clone
+
 ```bash
-git clone https://github.com/Aaditya1611/sphere-project.git
+git clone https://github.com/Aaditya1611/sphere.git
+cd sphere
 ```
 
-Since the backend and frontend code are kept completely in separate folders for now, You need to manually run them in your terminal shell
+### Backend
 
-**To run the frontend code, open the terminal shell and run the following commands** 
+Create `sphere-backend/.env` using `sphere-backend/.env.example` as a reference:
+
+```env
+DB_USERNAME=your_db_user
+DB_PASSWORD=your_db_password
+MAIL_USERNAME=your_gmail_address
+MAIL_PASSWORD=your_gmail_app_password
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+The Gemini variables are optional. The rest of the application continues to start without a Gemini key, and chatbot setup remains pending until an administrator adds it.
+
+Start PostgreSQL, then run the backend:
+
 ```bash
-cd sphere-project
+cd sphere-backend
+./mvnw clean package
+./mvnw spring-boot:run
+```
+
+The backend runs on `http://localhost:8080` by default.
+
+### Frontend
+
+Create `sphere-frontend/.env.local`:
+
+```env
+VITE_API_URL=http://localhost:8080
+```
+
+Then start the frontend:
+
+```bash
 cd sphere-frontend
 npm install
 npm run dev
 ```
-**To run the backend code, open another terminal shell and move to sphere-project directory**
+
+Open `http://localhost:5173`.
+
+## Docker Compose
+
+The repository includes Docker Compose configuration for PostgreSQL, the backend, and the frontend.
 
 ```bash
-cd sphere-backend
-chmod +x mvnw
-./mvnw clean package
-./mnvw spring-boot:run
+docker compose up --build
 ```
 
-**You need to create a .env.local file in the sphere-frontend directory and put the url where your spring-boot backend is running as such:**
+Services are available at:
+
+- Frontend: `http://localhost:5173`
+- Backend: `http://localhost:8080`
+- PostgreSQL: `localhost:5432`
+
+Stop the services with:
+
 ```bash
-VITE_API_URL = "http://localhost:8080"
-## By default the spring-boot applications run on port 8080
+docker compose down
 ```
 
-You can then use a browser to visit the login page at ** http://localhost:5173/ **.
+## Sphere Chatbot
 
-## Demo 
+Sphere can optionally provide a per-account AI chat powered by Gemini.
+
+1. Create a Gemini API key in Google AI Studio.
+2. Set `GEMINI_API_KEY` in the backend environment.
+3. Optionally set `GEMINI_MODEL` to select a model; the default is `gemini-3.5-flash-lite`.
+4. Restart the backend and sign in again.
+
+Chatbot history is stored per account, and the most recent 20 messages are sent to Gemini as conversation context. Chatbot messages are not end-to-end encrypted because Gemini must receive the content to generate replies. The UI displays this privacy information before use.
+
+For setup, behavior, API, and testing details, see [sphere-backend/CHATBOT.md](sphere-backend/CHATBOT.md).
+
+## Privacy Notes
+
+- Text messages use client-side RSA-OAEP encryption. The recipient public key is used to encrypt each message.
+- A private key is protected locally with an AES-GCM encrypted envelope derived from the account password.
+- Uploaded photos and videos use the application media storage and do not use the text-message encryption scheme.
+- The optional Gemini chatbot sends chatbot content to Google for replies and is subject to the configured Google account and provider terms.
+- Automated password recovery is not currently implemented.
+
+## Demo
 
 <p align="center">
   <img src="screenshots/20251126_20h07m31s_grim.png" width="600">
@@ -68,11 +140,3 @@ You can then use a browser to visit the login page at ** http://localhost:5173/ 
   <img src="screenshots/20251126_20h07m16s_grim.png" width="600">
   <img src="screenshots/20251126_20h07m25s_grim.png" width="600">
 </p>
-
-👉 **[Click here to watch a Demo on YouTube](https://youtu.be/h8MMjJNlAHQ)**
-
-
-## Note
-**I need more active contributors to work on this project, so if you are interested, you are welcome to join**
-
-**You can reach out to me via this email id: Aadityaraj1611@gmail.com** 
