@@ -134,9 +134,10 @@ For setup, behavior, API, and testing details, see [sphere-backend/CHATBOT.md](s
 ## Demo
 
 <p align="center">
-  <img src="screenshots/20251126_20h07m31s_grim.png" width="600">
-  <img src="screenshots/20251126_20h06m45s_grim.png" width="600">
-  <img src="screenshots/20251126_20h06m57s_grim.png" width="600">
-  <img src="screenshots/20251126_20h07m16s_grim.png" width="600">
-  <img src="screenshots/20251126_20h07m25s_grim.png" width="600">
+  <img src="screenshots/Screenshot 2026-12-03 175417.png" width="600">
+  <img src="screenshots/Screenshot 2026-12-03 175407.png" width="600">
+  <img src="screenshots/Screenshot 2026-12-03 175352.png" width="600">
+  <img src="screenshots/Screenshot 2026-12-03 175342.png" width="600">
+  <img src="screenshots/Screenshot 2026-12-03 175315.png" width="600">
+  <img src="screenshots/Screenshot 2026-12-03 175302.png" width="600">
 </p>
