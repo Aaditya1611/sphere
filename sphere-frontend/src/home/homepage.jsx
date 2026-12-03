@@ -301,7 +301,7 @@ export default function HomePage() {
                             <span className="avatar avatar-0"><Bot size={24} /></span>
                             <div className="conversation-copy">
                                 <div><strong>Sphere Chatbot</strong></div>
-                                <div><p>{botMessages.at(-1)?.content || "Your chatbot · Replies coming soon"}</p></div>
+                                <div><p>{botMessages.at(-1)?.content || "Ask Sphere Chatbot anything"}</p></div>
                             </div>
                         </button>
                     )}
@@ -394,13 +394,16 @@ export default function HomePage() {
                 </footer>
             </aside>
             <main className="chat-stage">
-                {botSelected ? (
+                <div style={{ display: botSelected ? "contents" : "none" }}>
                     <Chatbot
+                        key={userId}
                         messages={botMessages}
                         setMessages={setBotMessages}
                         onBack={closeChat}
+                        active={botSelected}
                     />
-                ) : activeFriend ? (
+                </div>
+                {botSelected ? null : activeFriend ? (
                     <Chatbox
                         key={activeFriend.id}
                         currentFriendIndex={friends.indexOf(activeFriend)}
