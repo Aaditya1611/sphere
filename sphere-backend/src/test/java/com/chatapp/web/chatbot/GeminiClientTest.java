@@ -1,5 +1,8 @@
 package com.chatapp.web.chatbot;
 
+import com.chatapp.web.signup.UserInfo;
+import java.net.SocketTimeoutException;
+import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -51,5 +54,40 @@ class GeminiClientTest {
                     () -> new GeminiClient(builder.build(), "key", "model").reply(List.of(), "Hi"));
             assertEquals(status == HttpStatus.OK ? HttpStatus.BAD_GATEWAY : status, error.getStatusCode());
         }
+    }
+
+    @Test
+    void mapsUserAndAssistantHistoryToProviderRolesInOrder() {
+        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(anything())
+                .andExpect(jsonPath("$.contents[0].role").value("user"))
+                .andExpect(jsonPath("$.contents[0].parts[0].text").value("Earlier question"))
+                .andExpect(jsonPath("$.contents[1].role").value("model"))
+                .andExpect(jsonPath("$.contents[1].parts[0].text").value("Earlier reply"))
+                .andExpect(jsonPath("$.contents[2].parts[0].text").value("Next question"))
+                .andRespond(withSuccess("""
+                        {"candidates":[{"content":{"parts":[{"text":" First "},{"text":"second. "}]}}]}
+                        """, MediaType.APPLICATION_JSON));
+        var user = new UserInfo();
+        var request = UUID.randomUUID();
+        var history = List.of(new ChatbotMessage(user, request, "user", "Earlier question"),
+                new ChatbotMessage(user, request, "assistant", "Earlier reply"));
+
+        assertEquals("First second.", new GeminiClient(builder.build(), "test-key", "model")
+                .reply(history, "Next question"));
+        server.verify();
+    }
+
+    @Test
+    void mapsAnUnavailableConnectionToGatewayTimeout() {
+        var builder = RestClient.builder().baseUrl("https://generativelanguage.googleapis.com");
+        var server = MockRestServiceServer.bindTo(builder).build();
+        server.expect(anything()).andRespond(withException(new SocketTimeoutException("Test timeout")));
+
+        var failure = assertThrows(ResponseStatusException.class,
+                () -> new GeminiClient(builder.build(), "test-key", "model").reply(List.of(), "Hi"));
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, failure.getStatusCode());
+        server.verify();
     }
 }

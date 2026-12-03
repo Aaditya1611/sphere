@@ -6,8 +6,10 @@ import jakarta.persistence.Query;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.stream.IntStream;
 import java.util.List;
 import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.*;
@@ -67,12 +69,56 @@ class ChatbotServiceTest {
         verify(repository, never()).saveAllAndFlush(anyList());
     }
     @Test void rejectsConcurrentAndInvalidRequests() {
+        assertThrows(ResponseStatusException.class, () -> service.send(7L, null, "Hi"));
+        assertThrows(ResponseStatusException.class, () -> service.send(7L, request, null));
         assertThrows(ResponseStatusException.class, () -> service.send(7L, request, " "));
         assertThrows(ResponseStatusException.class, () -> service.send(7L, request, "x".repeat(4001)));
         verifyNoInteractions(repository, gemini, manager);
         lock(false);
         assertEquals(HttpStatus.CONFLICT, assertThrows(ResponseStatusException.class,
                 () -> service.send(7L, request, "Hi")).getStatusCode());
+        verifyNoInteractions(gemini);
+    }
+
+    @Test
+    void paginatedHistoryUsesAnExtraRowToIndicateMoreMessages() {
+        var user = new UserInfo();
+        var rows = IntStream.iterate(51, number -> number > 0, number -> number - 1)
+                .mapToObj(number -> new ChatbotMessage(user, request, "user", "Message " + number))
+                .toList();
+        when(repository.history(7L, 100L, PageRequest.of(0, 51))).thenReturn(rows);
+        when(gemini.configured()).thenReturn(true);
+
+        var result = service.history(7L, 100L);
+
+        assertTrue(result.hasMore());
+        assertTrue(result.configured());
+        assertEquals(50, result.messages().size());
+        assertEquals("Message 2", result.messages().getFirst().content());
+        assertEquals("Message 51", result.messages().getLast().content());
+    }
+
+    @Test
+    void rejectsReuseOfARequestIdWithDifferentContent() {
+        lock(true);
+        when(repository.findByUserIdAndRequestIdOrderByIdAsc(7L, request)).thenReturn(List.of(
+                new ChatbotMessage(new UserInfo(), request, "user", "Original message")));
+
+        var failure = assertThrows(ResponseStatusException.class, () -> service.send(7L, request, "Changed message"));
+
+        assertEquals(HttpStatus.CONFLICT, failure.getStatusCode());
+        verifyNoInteractions(gemini);
+    }
+
+    @Test
+    void rateLimitSkipsTheProviderForARecentTurn() {
+        lock(true);
+        when(repository.history(7L, Long.MAX_VALUE, PageRequest.of(0, 20))).thenAnswer(invocation -> List.of(
+                new ChatbotMessage(new UserInfo(), UUID.randomUUID(), "assistant", "Recent answer")));
+
+        var failure = assertThrows(ResponseStatusException.class, () -> service.send(7L, request, "Next message"));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, failure.getStatusCode());
         verifyNoInteractions(gemini);
     }
 }

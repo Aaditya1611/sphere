@@ -72,6 +72,14 @@ cd sphere-backend
 
 The backend runs on `http://localhost:8080` by default.
 
+For a local run on Windows, macOS, or Linux, uploads go into `.sphere/media` under the home directory of the account running the backend. The first upload of each kind creates its directory automatically. To pick another location or keep using existing uploads, set `SPHERE_MEDIA_ROOT` in `sphere-backend/.env` to the directory that contains `chatMediaUploads` and `usersProfilePic`.
+
+### Backend tests and coverage
+
+From `sphere-backend`, run `./mvnw clean verify` on macOS or Linux, or `.\mvnw.cmd clean verify` on Windows, with JDK 21. The tests run with an in-memory database and test doubles for email and Gemini.
+
+JaCoCo writes `target/site/jacoco/index.html` and fails `verify` if overall backend line coverage falls below 80%.
+
 ### Frontend
 
 Create `sphere-frontend/.env.local`:
@@ -93,6 +101,8 @@ Open `http://localhost:5173`.
 ## Docker Compose
 
 The repository includes Docker Compose configuration for PostgreSQL, the backend, and the frontend.
+
+Docker Compose stores chat attachments and profile pictures in the `chat_media` and `profile_media` named volumes.
 
 ```bash
 docker compose up --build

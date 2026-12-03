@@ -36,11 +36,12 @@ services:
       MAIL_PASSWORD: ${MAIL_PASSWORD:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      SPHERE_MEDIA_ROOT: /var/lib/sphere/media
     ports:
       - "8080:8080"
     volumes:
-      - chat_media:/home/rocks/Work/sphere-user-media-data/chatMediaUploads
-      - profile_media:/home/rocks/Work/sphere-user-media-data/usersProfilePic
+      - chat_media:/var/lib/sphere/media/chatMediaUploads
+      - profile_media:/var/lib/sphere/media/usersProfilePic
     restart: always
 
   frontend:

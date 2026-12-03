@@ -3,11 +3,9 @@ package com.chatapp.web.message.media;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.util.Map;
 import java.util.UUID;
 
@@ -18,50 +16,30 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 @RestController
 public class MediaFileController {
-    
-    private static final String CHAT_MEDIA_UPLOAD_DIR = "/home/rocks/Work/sphere-user-media-data/chatMediaUploads/";
-    private static final String USER_PROFILE_PICS_DIR = "/home/rocks/Work/sphere-user-media-data/usersProfilePic/";
+    private final MediaStorage storage;
 
+    public MediaFileController(MediaStorage storage) {
+        this.storage = storage;
+    }
 
     @PostMapping("/uploadMediaFiles")
     public ResponseEntity<?> uploadMediaFile(@RequestParam("file") MultipartFile file) {
-        
-        try {
-            
-            File directory = new File(CHAT_MEDIA_UPLOAD_DIR);
-            if(!directory.exists()) directory.mkdirs();
-
-            String fileName = UUID.randomUUID() + "_" + file.getOriginalFilename();
-            Path filePath = Paths.get(CHAT_MEDIA_UPLOAD_DIR + fileName);
-
-            Files.write(filePath, file.getBytes());
-
-            String fileUrl = "/uploadMediaFiles/" + fileName;
-            return ResponseEntity.ok(Map.of("url", fileUrl));
-
-        } catch (IOException e) {
-            return ResponseEntity.status(500).body("File upload failed");
-        }
+        return upload(file, storage.chatUploads(), "/uploadMediaFiles/", "File upload failed");
     }
 
     @PostMapping("/uploadProfilePic")
     public ResponseEntity<?> uploadProfilePicture(@RequestParam("file") MultipartFile file) {
-        
+        return upload(file, storage.profilePictures(), "/uploadProfilePic/", "Profile pic upload failed");
+    }
+
+    private ResponseEntity<?> upload(MultipartFile file, Path directory, String urlPrefix, String failureMessage) {
         try {
-
-            File directory = new File(USER_PROFILE_PICS_DIR);
-            if(!directory.exists()) directory.mkdirs();
-
+            Files.createDirectories(directory);
             String fileName = UUID.randomUUID() + "_" + file.getOriginalFilename();
-            Path filePath = Paths.get(USER_PROFILE_PICS_DIR + fileName);
-
-            Files.write(filePath, file.getBytes());
-
-            String fileUrl = "/uploadProfilePic/" + fileName;
-            return ResponseEntity.ok(Map.of("url", fileUrl));
-        
+            Files.write(directory.resolve(fileName), file.getBytes());
+            return ResponseEntity.ok(Map.of("url", urlPrefix + fileName));
         } catch (IOException e) {
-            return ResponseEntity.status(500).body("Profile pic upload failed");
+            return ResponseEntity.status(500).body(failureMessage);
         }
     }
     
